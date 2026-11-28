@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -17,11 +18,14 @@ import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import com.shelf.pwa.download.DownloadBridge;
 import com.shelf.pwa.download.DownloadStore;
@@ -48,10 +52,12 @@ public class MainActivity extends Activity {
     private static final String PREFS = "shelf_prefs";
     private static final String KEY_URL = "server_url";
     private static final String TAG = "ShelfOffline";
+    private static final int FILE_CHOOSER_REQUEST = 2001;
 
     private WebView webView;
     private NativePlayer nativePlayer;
     private String serverUrl;
+    private ValueCallback<Uri[]> filePathCallback;
     /** 真实状态栏/导航栏高度（CSS px=dp），由 WindowInsets 驱动，兜底取系统资源。 */
     private int lastTopDp = 0;
     private int lastBottomDp = 0;
@@ -87,6 +93,35 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.TRANSPARENT);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER); // 去掉浏览器式边缘光晕
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(
+                    WebView view,
+                    ValueCallback<Uri[]> callback,
+                    FileChooserParams params) {
+                // <input type="file"> 在 WebView 里必须由原生层转交系统文件选择器，
+                // 否则网页端“上传/更换封面”点击后没有任何反应。
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                    filePathCallback = null;
+                }
+                filePathCallback = callback;
+                try {
+                    Intent intent = params.createIntent();
+                    startActivityForResult(
+                            Intent.createChooser(intent, "选择封面"),
+                            FILE_CHOOSER_REQUEST);
+                } catch (Exception error) {
+                    filePathCallback = null;
+                    callback.onReceiveValue(null);
+                    Toast.makeText(
+                            MainActivity.this,
+                            "无法打开文件选择器",
+                            Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
+        });
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);            // 网页端用 localStorage 存进度/偏好
@@ -213,6 +248,24 @@ public class MainActivity extends Activity {
     protected void onPause() {
         pausedAt = SystemClock.elapsedRealtime();
         super.onPause();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != FILE_CHOOSER_REQUEST) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK && data != null) {
+            try {
+                result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            } catch (Exception ignored) {
+                result = null;
+            }
+        }
+        if (filePathCallback != null) {
+            filePathCallback.onReceiveValue(result);
+            filePathCallback = null;
+        }
     }
 
     /**

@@ -501,13 +501,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
           // 详情可能来自 React Query 缓存；恢复播放前直接读一次当前账号的权威进度。
           wantsRestore ? api.progress(bookId).catch(() => null) : Promise.resolve(null),
         ]);
-        // 章节超过 500 条时详情会省略，兜底再拉一次
+        // 章节超过 500 条时详情会省略，自动翻页拉取全部章节
         let chapters = detail.chapters;
         if (chapters === null) {
-          chapters = await api
-            .chapters(bookId, 1, 500)
-            .then((list) => list.items)
-            .catch(() => []);
+          chapters = await api.chaptersAll(bookId).catch(() => []);
         }
 
         // 整本书都已下载时，用本地章节文件组成离线播放列表；

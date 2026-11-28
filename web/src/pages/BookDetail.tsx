@@ -36,6 +36,16 @@ export default function BookDetail() {
     enabled: Number.isFinite(id) && id > 0,
   });
 
+  // 详情接口对超过 500 章的书不返回 chapters，详情页也补齐完整目录。
+  const allChaptersQuery = useQuery({
+    queryKey: ["book-chapters", id],
+    queryFn: () => api.chaptersAll(id),
+    enabled:
+      Number.isFinite(id) &&
+      id > 0 &&
+      bookQuery.data?.chapters === null,
+  });
+
   const toggleHidden = useMutation({
     mutationFn: (hidden: boolean) => api.updateBook(id, { hidden }),
     onSuccess: () => {
@@ -90,7 +100,7 @@ export default function BookDetail() {
   }
 
   const book = bookQuery.data;
-  const chapters = book.chapters ?? [];
+  const chapters = book.chapters ?? allChaptersQuery.data ?? [];
   const progress = book.progress;
   const percent = progress && !progress.is_finished ? progress.percent : 0;
 
@@ -328,6 +338,13 @@ export default function BookDetail() {
           )}
         </div>
       </div>
+
+      {book.chapters === null && allChaptersQuery.isLoading && (
+        <p className="text-xs text-zinc-500">正在加载完整章节目录…</p>
+      )}
+      {book.chapters === null && allChaptersQuery.isError && (
+        <p className="text-xs text-rose-500">章节目录加载失败，请刷新重试。</p>
+      )}
 
       {chapters.length > 0 && (
         <ChapterSection

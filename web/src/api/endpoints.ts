@@ -152,11 +152,28 @@ export const api = {
 
   bookDetail: (bookId: number) => request<BookDetail>(`/books/${bookId}`),
 
-  /** 详情接口对 >500 章的书会省略 chapters，这里兜底拉取。 */
+  /** 分页章节；单页上限 500。 */
   chapters: (bookId: number, page = 1, pageSize = 500) =>
     request<ChapterList>(
       `/books/${bookId}/chapters?page=${page}&page_size=${pageSize}`,
     ),
+
+  /** 拉取一本书的全部章节，自动翻页；详情接口超过 500 章时不返回 chapters。 */
+  chaptersAll: async (bookId: number, pageSize = 500) => {
+    const items: ChapterList["items"] = [];
+    let page = 1;
+    let total = 0;
+    while (true) {
+      const list = await request<ChapterList>(
+        `/books/${bookId}/chapters?page=${page}&page_size=${pageSize}`,
+      );
+      items.push(...list.items);
+      total = list.total;
+      if (list.items.length === 0 || items.length >= total) break;
+      page += 1;
+    }
+    return items;
+  },
 
   /** <audio> 无法自定义请求头，用它换一个绑定本书的短时流令牌。 */
   playToken: (bookId: number) =>
