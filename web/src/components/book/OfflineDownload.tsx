@@ -355,7 +355,7 @@ export default function OfflineDownload({
                 <label
                   key={chapter.idx}
                   className={[
-                    "flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2.5 text-sm transition",
+                    "flex min-w-0 cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2.5 text-sm transition",
                     isDownloaded
                       ? "cursor-default text-zinc-400"
                       : "hover:bg-brand-500/5",
@@ -368,7 +368,7 @@ export default function OfflineDownload({
                     onChange={() => toggleChapter(chapter.idx)}
                     className="size-4 shrink-0 accent-[var(--brand-500)]"
                   />
-                  <span className="min-w-0 flex-1 truncate">
+                  <span className="min-w-0 max-w-full flex-1 truncate">
                     {chapter.idx + 1}. {chapter.title}
                   </span>
                   {isDownloaded && (

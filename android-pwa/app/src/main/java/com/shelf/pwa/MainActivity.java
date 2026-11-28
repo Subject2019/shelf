@@ -130,6 +130,11 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false); // 允许页面内播放器自动/编程播放
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
+        // 章节名过长时禁止 WebView 自行缩放/拖动页面，避免整个 UI 被放大后无法恢复。
+        ws.setSupportZoom(false);
+        ws.setBuiltInZoomControls(false);
+        ws.setDisplayZoomControls(false);
+        ws.setTextZoom(100);
         ws.setAllowFileAccess(false);
 
         // 用真实 WindowInsets 取状态栏/导航栏高度（不再依赖 WebView 里返回 0 的 env()），注入 --sat/--sb
@@ -437,7 +442,7 @@ public class MainActivity extends Activity {
     private void showErrorPage() {
         localWebMode = false;
         String html = "<html><head><meta name='viewport' "
-                + "content='width=device-width,initial-scale=1,viewport-fit=cover'><style>"
+                + "content='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover'><style>"
                 + "html,body{margin:0;height:100%;background:#f1ede4;color:#111110;"
                 + "font-family:-apple-system,'Helvetica Neue',Helvetica,Arial,sans-serif;}"
                 + "body{display:flex;flex-direction:column;align-items:center;"

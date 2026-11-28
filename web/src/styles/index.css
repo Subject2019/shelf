@@ -33,6 +33,15 @@
     background-color: rgb(11 13 16);
   }
 
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    /* 长章节名等不可断行文本不得把页面撑宽，否则 WebView 会进入可缩放/拖动状态 */
+    overflow-x: hidden;
+  }
+
   body {
     @apply bg-zinc-50 text-zinc-900 antialiased;
   }
@@ -76,6 +85,10 @@
 }
 
 @layer utilities {
+  .truncate {
+    max-width: 100%;
+  }
+
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom);
   }

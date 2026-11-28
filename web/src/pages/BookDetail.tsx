@@ -456,7 +456,7 @@ function ChapterSection({
               title={unavailable ? "这一章尚未下载" : undefined}
               onClick={() => onPick(chapter)}
               className={[
-                "flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition",
+                "flex min-w-0 items-center gap-3 rounded-lg px-2.5 py-2 text-left transition",
                 unavailable
                   ? "cursor-not-allowed opacity-40"
                   : active
@@ -467,7 +467,7 @@ function ChapterSection({
               <span className="w-6 shrink-0 text-[11px] tabular-nums text-zinc-400">
                 {String(index + 1).padStart(2, "0")}
               </span>
-              <span className="min-w-0 flex-1 truncate text-xs">{chapter.title}</span>
+              <span className="min-w-0 max-w-full flex-1 truncate text-xs">{chapter.title}</span>
               {unavailable && (
                 <span className="shrink-0 text-[10px] text-zinc-400">未下载</span>
               )}

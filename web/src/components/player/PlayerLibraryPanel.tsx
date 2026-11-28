@@ -139,7 +139,7 @@ export default function PlayerLibraryPanel({
                   onNavigate?.();
                 }}
                 className={[
-                  "flex w-full items-start gap-3 px-4 py-2.5 text-left transition",
+                  "flex w-full min-w-0 items-start gap-3 px-4 py-2.5 text-left transition",
                   unavailable
                     ? "cursor-not-allowed opacity-40"
                     : active
@@ -158,7 +158,7 @@ export default function PlayerLibraryPanel({
                 <span className="min-w-0 flex-1">
                   <span
                     className={[
-                      "block truncate text-xs",
+                      "block max-w-full truncate text-xs",
                       active ? "font-medium text-brand-500" : "",
                     ].join(" ")}
                   >
