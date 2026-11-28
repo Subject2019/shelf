@@ -169,7 +169,7 @@ shelf 是一个面向 NAS 的自托管有声书服务器。把有声书目录挂
 | **Android APK** | 手机上听书，连接已有 shelf 服务端 | [下载 `shelf-1.0.2.apk`](https://github.com/Subject2019/shelf/releases/download/v1.0.2/shelf-1.0.2.apk) |
 | **飞牛 fnOS fpk（原生 x86_64）** | x86_64 飞牛，不使用 Docker | [下载 `shelf-native-1.0.2-1-fnos.fpk`](https://github.com/Subject2019/shelf/releases/download/v1.0.2/shelf-native-1.0.2-1-fnos.fpk) |
 | **飞牛 fnOS fpk（原生 ARM64）** | ARM64 飞牛，不使用 Docker；1.0.2 暂未发布 ARM 包 | [下载 `shelf-native-1.0.0-1-arm-fnos.fpk`](https://github.com/Subject2019/shelf/releases/download/v1.0.0/shelf-native-1.0.0-1-arm-fnos.fpk) |
-| **Docker 镜像** | 群晖 / 威联通 / Unraid / Linux 等 | `ghcr.io/subject2019/shelf:1.0.0`，见下方 Docker 章节 |
+| **Docker 镜像** | 群晖 / 威联通 / Unraid / Linux 等 | `ghcr.io/subject2019/shelf:1.0.2`，见下方 Docker 章节 |
 
 > Android APK 只是客户端，需要连接一个正在运行的 shelf 服务端；飞牛 fpk 和 Docker 镜像都包含服务端。
 >

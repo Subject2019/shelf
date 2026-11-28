@@ -1,6 +1,6 @@
 # release — 正式分发包
 
-当前 Android / x86 飞牛包为 **1.0.2**；1.0.0 的 Docker、bare 和 ARM 包继续保留兼容。
+当前 Android、x86 飞牛包和 Docker 镜像为 **1.0.2**；1.0.0 的 bare 和 ARM 包继续保留兼容。
 
 ## 1.0.2 产物
 
@@ -8,7 +8,8 @@
 |---|---:|---|---|
 | `shelf-1.0.2.apk` | 3.4 MB | Android WebView 壳 **release 签名**包，含最新离线 WebUI | `adb install -r` 或直接安装 |
 | `shelf-native-1.0.2-1-fnos.fpk` | 21 MB | 飞牛 **原生 x86_64 FPK**，自带 Python venv，不使用 Docker | x86_64 飞牛应用中心手动安装 |
-| `SHA256SUMS-1.0.2` | 约 200 B | 1.0.2 两个产物的统一校验清单 | `sha256sum -c SHA256SUMS-1.0.2` |
+| `shelf-1.0.2-linux-amd64-docker.tar.gz` | 92 MB | Docker 离线镜像，包含 `shelf:1.0.2` 与 `shelf:latest` 标签 | `docker load -i` 后运行 |
+| `SHA256SUMS-1.0.2` | 约 300 B | 1.0.2 三个产物的统一校验清单 | `sha256sum -c SHA256SUMS-1.0.2` |
 
 ### 1.0.2 主要变化
 
@@ -16,6 +17,7 @@
 - 书详情页同步加载完整章节。
 - Android WebView 增加系统文件选择器，修复手机 App 无法上传/更换封面。
 - Android 版本 `1.0.2`，服务端/WebUI 版本 `1.0.2`。
+- Docker 镜像 `1.0.2` 已推送 GHCR，并同步提供离线镜像包。
 
 ## 1.0.0 兼容产物
 
@@ -27,7 +29,7 @@
 | `shelf-native-1.0.0-1-arm-fnos.fpk` | ARM64 当前仍用此包；1.0.2 暂未发布 ARM |
 | `shelf-1.0.0.apk` | 旧版 Android |
 | `shelf-1.0.0-linux-amd64-bare.tar.gz` | 常规 Linux 部署 |
-| `shelf-1.0.0-linux-amd64-docker.tar.gz` | Docker 离线镜像，含 `shelf:1.0.0` / `shelf:latest` |
+| `shelf-1.0.0-linux-amd64-docker.tar.gz` | 旧版 Docker 离线镜像，含 `shelf:1.0.0` |
 | `SHA256SUMS` | 1.0.0 全部产物校验清单 |
 
 ## 飞牛 FPK 安装
