@@ -55,6 +55,8 @@ declare global {
     ShelfApp?: {
       retry?: () => void;
       openOffline?: () => void;
+      /** Android 8+：提交 Autofill 上下文，触发系统的保存凭据提示。 */
+      onCredentialsSubmitted?: () => void;
     };
   }
 }

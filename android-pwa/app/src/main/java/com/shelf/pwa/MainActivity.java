@@ -17,6 +17,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.autofill.AutofillManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -93,6 +94,10 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.TRANSPARENT);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER); // 去掉浏览器式边缘光晕
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // WebView 内的登录表单交给 Android Autofill Framework 处理。
+            webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        }
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(
@@ -654,6 +659,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openOffline() {
             runOnUiThread(MainActivity.this::showOfflineWeb);
+        }
+
+        /** 登录成功后提交 Autofill 上下文，让系统有机会弹出「保存密码」提示。 */
+        @JavascriptInterface
+        public void onCredentialsSubmitted() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+                AutofillManager manager = getSystemService(AutofillManager.class);
+                if (manager != null) {
+                    try {
+                        manager.commit();
+                    } catch (Exception ignored) {
+                        // 某些 ROM / 自动填充服务不支持 WebView commit，忽略即可。
+                    }
+                }
+            });
         }
     }
 

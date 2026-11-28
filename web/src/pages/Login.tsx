@@ -59,6 +59,11 @@ export default function Login() {
     setPending(true);
     try {
       await login(name, passwordlessMode ? "" : password);
+      if (!passwordlessMode) {
+        // 通知 Android Autofill Framework：账号密码表单已成功提交，
+        // 让系统有机会弹出「保存密码」提示；浏览器里没有桥接时安全跳过。
+        window.ShelfApp?.onCredentialsSubmitted?.();
+      }
       await queryClient.invalidateQueries();
       navigate(from, { replace: true });
     } catch (err) {
