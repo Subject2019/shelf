@@ -1,6 +1,6 @@
 [project]
 name = "shelf"
-version = "1.0.2"
+version = "1.0.3"
 description = "自托管有声书服务器"
 authors = [{ name = "subject" }]
 license = { text = "MIT" }
