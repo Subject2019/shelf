@@ -45,6 +45,13 @@ adb install -r shelf-1.0.3.apk
 
 已安装旧版且签名一致时可以直接覆盖；debug 签名设备需要先卸载。
 
+固定最新版直链（每次 Release 都会更新同名资产）：
+
+```text
+https://github.com/Subject2019/shelf/releases/latest/download/shelf-latest.apk
+https://github.com/Subject2019/shelf/releases/latest/download/shelf-latest.apk.sha256
+```
+
 ## Docker 镜像
 
 ```bash
