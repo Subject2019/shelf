@@ -85,13 +85,14 @@
 }
 
 @layer utilities {
-  .truncate {
-    max-width: 100%;
-  }
-
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom);
   }
+}
+
+/* Tailwind 的 .truncate 只负责省略号；补上宽度上限，避免长文本撑宽父级后再被 WebView 放大。 */
+.truncate {
+  max-width: 100%;
 }
 
 /* 页面切换淡入 */

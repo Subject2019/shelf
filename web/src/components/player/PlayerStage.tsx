@@ -55,7 +55,7 @@ export default function PlayerStage({ compact = false }: PlayerStageProps) {
   }
 
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex w-full min-w-0 flex-col items-center">
       <Cover
         book={book}
         size="full"
@@ -66,14 +66,18 @@ export default function PlayerStage({ compact = false }: PlayerStageProps) {
         textClassName={compact ? "text-5xl" : "text-6xl"}
       />
 
-      <h1 className="mt-6 line-clamp-2 max-w-full text-center text-lg font-semibold leading-6">
+      <h1 className="mt-6 line-clamp-2 w-full max-w-full text-center text-lg font-semibold leading-6">
         {book.title}
       </h1>
       <p className="mt-1 text-sm text-zinc-500">{book.author ?? "未知作者"}</p>
-      <p className="mt-3 max-w-full truncate text-xs text-brand-500">
+      <p className="mt-3 w-full max-w-full truncate text-xs text-brand-500">
         {segment?.title ?? currentChapter?.title ?? track?.title ?? ""}
       </p>
-      {error && <p className="mt-2 text-[11px] text-amber-500">{error}</p>}
+      {error && (
+        <p className="mt-2 w-full break-words text-[11px] text-amber-500">
+          {error}
+        </p>
+      )}
 
       <div className="mt-6 w-full">
         <div className="relative">

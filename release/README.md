@@ -1,22 +1,39 @@
-# release — 1.0.3 正式分发包
+# release — 1.0.4 Android 修复包
 
-本目录只保留当前 **1.0.3** 的发布产物，不存放旧版本、临时构建目录或源码。
+本目录保留当前 **Android 1.0.4** 修复包，以及仍为 **1.0.3** 的服务端 / 飞牛 FPK / Docker 镜像产物。
 
 ## 当前产物
 
 | 文件 | 大小 | 是什么 | 怎么用 |
 |---|---:|---|---|
-| `shelf-1.0.3.apk` | 3.4 MB | Android WebView 壳 **release 签名**包，含最新离线 WebUI | `adb install -r` 或直接安装 |
-| `shelf-native-1.0.3-1-fnos.fpk` | 21 MB | 飞牛 **原生 x86_64 FPK**，自带 Python venv，不使用 Docker | x86_64 飞牛应用中心手动安装 |
-| `shelf-1.0.3-linux-amd64-docker.tar.gz` | 92 MB | Docker 离线镜像，包含 `shelf:1.0.3` 与 `shelf:latest` 标签 | `docker load -i` 后运行 |
-| `SHA256SUMS-1.0.3` | 约 300 B | 当前三个产物的统一校验清单 | `sha256sum -c SHA256SUMS-1.0.3` |
-| `*.sha256` | 约 100 B | 单个文件的 SHA256 | `sha256sum -c xxx.sha256` |
+| `shelf-1.0.4.apk` | 3.4 MB | Android WebView 壳 **release 签名**包，内置修复后的离线 WebUI | `adb install -r` 或直接安装 |
+| `shelf-1.0.4.apk.sha256` | 约 100 B | 1.0.4 APK 的 SHA-256 | `sha256sum -c` |
+| `SHA256SUMS-1.0.4` | 约 100 B | 1.0.4 统一校验清单 | `sha256sum -c SHA256SUMS-1.0.4` |
+| `shelf-native-1.0.3-1-fnos.fpk` | 21 MB | 飞牛 **原生 x86_64 FPK** | x86_64 飞牛应用中心手动安装 |
+| `shelf-1.0.3-linux-amd64-docker.tar.gz` | 92 MB | Docker 离线镜像，含 `shelf:1.0.3` 与 `shelf:latest` | `docker load -i` 后运行 |
+| `SHA256SUMS-1.0.3` | 约 300 B | 1.0.3 三个产物的统一校验清单 | `sha256sum -c SHA256SUMS-1.0.3` |
 
-## 1.0.3 主要变化
+## 1.0.4 主要变化
 
-- 修复长章节名导致手机 App UI 被 WebView 自由缩放的问题。
-- 登录成功后通知 Android Autofill Framework，触发系统保存用户名/密码提示。
-- Android、服务端、WebUI 和 Docker 镜像统一为 `1.0.3`。
+- 修复长章节名把播放页撑宽，导致封面、进度条和暂停按钮右移被裁切的问题。
+- 只更新 Android APK 与其内置 WebUI；服务端、飞牛 FPK 和 Docker 镜像仍为 `1.0.3`。
+
+## Android APK
+
+下载地址：
+
+```text
+https://github.com/Subject2019/shelf-docker/raw/main/release/shelf-1.0.4.apk
+https://github.com/Subject2019/shelf-docker/raw/main/release/shelf-1.0.4.apk.sha256
+```
+
+```bash
+cd release
+sha256sum -c shelf-1.0.4.apk.sha256
+adb install -r shelf-1.0.4.apk
+```
+
+已安装旧版且签名一致时可以直接覆盖；debug 签名设备需要先卸载。
 
 ## 飞牛 FPK 安装
 
@@ -29,27 +46,10 @@
 
 ### 原生 ARM64
 
-ARM64 本次没有构建 1.0.3，继续使用 GitHub `v1.0.0` Release 中的：
+ARM64 没有构建 1.0.3 / 1.0.4，继续使用 GitHub `v1.0.0` Release 中的：
 
 ```text
 shelf-native-1.0.0-1-arm-fnos.fpk
-```
-
-## Android APK
-
-```bash
-cd release
-sha256sum -c shelf-1.0.3.apk.sha256
-adb install -r shelf-1.0.3.apk
-```
-
-已安装旧版且签名一致时可以直接覆盖；debug 签名设备需要先卸载。
-
-固定最新版直链（每次 Release 都会更新同名资产）：
-
-```text
-https://github.com/Subject2019/shelf/releases/latest/download/shelf-latest.apk
-https://github.com/Subject2019/shelf/releases/latest/download/shelf-latest.apk.sha256
 ```
 
 ## Docker 镜像

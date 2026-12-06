@@ -97,9 +97,9 @@ export default function PlayerPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">播放</h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <p className="mt-1 break-words text-sm text-zinc-500">
             {isPlaying ? "正在播放" : "已暂停"}
             {currentChapter ? ` · ${currentChapter.title}` : ""}
             {rate !== 1 ? ` · ${rate}×` : ""}
@@ -108,12 +108,12 @@ export default function PlayerPage() {
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <section className="glass rounded-3xl p-6 shadow-lift sm:p-8">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <section className="glass min-w-0 rounded-3xl p-6 shadow-lift sm:p-8">
           <PlayerStage />
         </section>
 
-        <aside className="glass flex h-[24rem] flex-col overflow-hidden rounded-2xl shadow-lift lg:sticky lg:top-20 lg:h-[calc(100dvh-8rem)]">
+        <aside className="glass flex h-[24rem] min-w-0 flex-col overflow-hidden rounded-2xl shadow-lift lg:sticky lg:top-20 lg:h-[calc(100dvh-8rem)]">
           <PlayerLibraryPanel
             bookId={book.id}
             chapters={chapters}
