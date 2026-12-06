@@ -40,6 +40,8 @@ export default function PlayerStage({ compact = false }: PlayerStageProps) {
 
   const track = tracks.find((item) => item.id === trackId) ?? null;
   const segment = currentPlaybackSegment(book, tracks, trackId, positionSec);
+  const chapterTitle =
+    segment?.title ?? currentChapter?.title ?? track?.title ?? "";
   const segmentDuration = segment?.durationSec ?? 0;
   const segmentPosition = segment
     ? Math.max(0, Math.min(segmentDuration, positionSec - segment.startSec))
@@ -66,12 +68,18 @@ export default function PlayerStage({ compact = false }: PlayerStageProps) {
         textClassName={compact ? "text-5xl" : "text-6xl"}
       />
 
-      <h1 className="mt-6 line-clamp-2 w-full max-w-full text-center text-lg font-semibold leading-6">
+      <h1
+        className="mt-6 line-clamp-2 w-full max-w-full text-center text-lg font-semibold leading-6"
+        title={book.title}
+      >
         {book.title}
       </h1>
       <p className="mt-1 text-sm text-zinc-500">{book.author ?? "未知作者"}</p>
-      <p className="mt-3 w-full max-w-full truncate text-xs text-brand-500">
-        {segment?.title ?? currentChapter?.title ?? track?.title ?? ""}
+      <p
+        className="mt-3 w-full max-w-full truncate text-xs text-brand-500"
+        title={chapterTitle}
+      >
+        {chapterTitle}
       </p>
       {error && (
         <p className="mt-2 w-full break-words text-[11px] text-amber-500">

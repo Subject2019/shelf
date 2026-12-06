@@ -12,7 +12,7 @@
   <a href="https://github.com/Subject2019/shelf/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Subject2019/shelf?style=flat-square&label=release&cacheSeconds=300" /></a>
   <a href="https://github.com/users/Subject2019/packages/container/shelf"><img alt="docker" src="https://img.shields.io/badge/GHCR-ghcr.io%2Fsubject2019%2Fshelf-2496ED?style=flat-square&logo=docker&logoColor=white" /></a>
   <img alt="android" src="https://img.shields.io/badge/Android-1.0.4-3DDC84?style=flat-square&logo=android&logoColor=white" />
-  <img alt="fnos" src="https://img.shields.io/badge/fnOS-1.0.3--1-1F7A5A?style=flat-square" />
+  <img alt="fnos" src="https://img.shields.io/badge/fnOS-1.0.4--1-1F7A5A?style=flat-square" />
   <a href="https://github.com/Subject2019/shelf/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/Subject2019/shelf?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" /></a>
 </p>
@@ -167,13 +167,13 @@ shelf 是一个面向 NAS 的自托管有声书服务器。把有声书目录挂
 | 安装包 | 适用场景 | 获取方式 |
 |---|---|---|
 | **Android APK** | 手机上听书，连接已有 shelf 服务端 | [下载 `shelf-1.0.4.apk`](https://github.com/Subject2019/shelf-docker/raw/main/release/shelf-1.0.4.apk) |
-| **飞牛 fnOS fpk（原生 x86_64）** | x86_64 飞牛，不使用 Docker | [下载 `shelf-native-1.0.3-1-fnos.fpk`](https://github.com/Subject2019/shelf/releases/download/v1.0.3/shelf-native-1.0.3-1-fnos.fpk) |
-| **飞牛 fnOS fpk（原生 ARM64）** | ARM64 飞牛，不使用 Docker；1.0.3 暂未发布 ARM 包 | [下载 `shelf-native-1.0.0-1-arm-fnos.fpk`](https://github.com/Subject2019/shelf/releases/download/v1.0.0/shelf-native-1.0.0-1-arm-fnos.fpk) |
+| **飞牛 fnOS fpk（原生 x86_64）** | x86_64 飞牛，不使用 Docker | [下载 `shelf-native-1.0.4-1-fnos.fpk`](https://github.com/Subject2019/shelf/releases/download/v1.0.4/shelf-native-1.0.4-1-fnos.fpk) |
+| **飞牛 fnOS fpk（原生 ARM64）** | ARM64 飞牛，不使用 Docker；1.0.4 暂未发布 ARM 包 | [下载 `shelf-native-1.0.0-1-arm-fnos.fpk`](https://github.com/Subject2019/shelf/releases/download/v1.0.0/shelf-native-1.0.0-1-arm-fnos.fpk) |
 | **Docker 镜像** | 群晖 / 威联通 / Unraid / Linux 等 | `ghcr.io/subject2019/shelf:1.0.3`，见下方 Docker 章节 |
 
 > Android APK 只是客户端，需要连接一个正在运行的 shelf 服务端；飞牛 fpk 和 Docker 镜像都包含服务端。
 >
-> 1.0.4 是 Android/WebUI 修复版，仅更新 APK 与内置 WebUI；服务端、飞牛 fpk 和 Docker 镜像仍为 1.0.3。
+> 1.0.4 更新 Android APK 与飞牛原生 FPK 的内置 WebUI；Docker 镜像仍为 1.0.3。
 >
 > 一键部署 / 升级 / 卸载脚本和 compose 配置在 [Subject2019/shelf-docker](https://github.com/Subject2019/shelf-docker)。
 >
@@ -292,15 +292,15 @@ cd android-pwa
 ### 飞牛 fnOS（fpk）
 
 <p>
-  <a href="https://github.com/Subject2019/shelf/releases/download/v1.0.3/shelf-native-1.0.3-1-fnos.fpk"><img alt="下载飞牛原生 x86_64 fpk" src="https://img.shields.io/badge/下载-飞牛%20原生%20x86_64%201.0.3--1-7C5CBF?style=for-the-badge" /></a>
+  <a href="https://github.com/Subject2019/shelf/releases/download/v1.0.4/shelf-native-1.0.4-1-fnos.fpk"><img alt="下载飞牛原生 x86_64 fpk" src="https://img.shields.io/badge/下载-飞牛%20原生%20x86_64%201.0.4--1-7C5CBF?style=for-the-badge" /></a>
   <a href="https://github.com/Subject2019/shelf/releases/download/v1.0.0/shelf-native-1.0.0-1-arm-fnos.fpk"><img alt="下载飞牛原生 ARM64 fpk" src="https://img.shields.io/badge/下载-飞牛%20原生%20ARM64%201.0.0--1%20(旧)-7C5CBF?style=for-the-badge" /></a>
 </p>
 
-1.0.2 起飞牛端只发布**原生 FPK**，不再提供 Docker 版飞牛 FPK。x86_64 使用 1.0.3；ARM64 暂未构建 1.0.3，继续使用 1.0.0。需要 Docker 部署时，直接使用上方的 Docker 镜像。
+1.0.2 起飞牛端只发布**原生 FPK**，不再提供 Docker 版飞牛 FPK。x86_64 使用 1.0.4；ARM64 暂未构建 1.0.4，继续使用 1.0.0。需要 Docker 部署时，直接使用上方的 Docker 镜像。
 
 安装步骤：
 
-1. 在飞牛应用中心选择「手动安装」：x86_64 上传 `shelf-native-1.0.3-1-fnos.fpk`，ARM64 暂用 `shelf-native-1.0.0-1-arm-fnos.fpk`；
+1. 在飞牛应用中心选择「手动安装」：x86_64 上传 `shelf-native-1.0.4-1-fnos.fpk`，ARM64 暂用 `shelf-native-1.0.0-1-arm-fnos.fpk`；
 2. 安装向导填写访问端口、管理员账号密码和是否启用转码；
 3. 有声书目录可留空使用共享目录 `shelfnative/media`，也可以填写飞牛上的已有目录；
 4. 安装完成后从桌面「声架」入口打开，进入「设置 → 书库」填写实际目录。
@@ -322,8 +322,8 @@ cd android-pwa
 
 | 架构 | 文件 | 说明 |
 |---|---|---|
-| x86_64 | `shelf-native-1.0.3-1-fnos.fpk` | 适用于常见 x86_64 飞牛设备 |
-| ARM64 | `shelf-native-1.0.0-1-arm-fnos.fpk` | 适用于 ARM64 飞牛设备；1.0.3 暂未发布 ARM 包 |
+| x86_64 | `shelf-native-1.0.4-1-fnos.fpk` | 适用于常见 x86_64 飞牛设备 |
+| ARM64 | `shelf-native-1.0.0-1-arm-fnos.fpk` | 适用于 ARM64 飞牛设备；1.0.4 暂未发布 ARM 包 |
 
 - 只声明一个应用依赖：`python312`；
 - Python 依赖已经打进包内，不需要用户再执行 `pip install`；

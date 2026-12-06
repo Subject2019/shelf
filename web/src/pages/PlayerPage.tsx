@@ -93,17 +93,23 @@ export default function PlayerPage() {
   const chapterIndex =
     chapters.length > 0 ? chapterIndexAt(chapters, positionSec) : 0;
   const currentChapter = chapters[chapterIndex] ?? null;
+  const statusText = [
+    isPlaying ? "正在播放" : "已暂停",
+    currentChapter ? ` · ${currentChapter.title}` : "",
+    rate !== 1 ? ` · ${rate}×` : "",
+    offline ? " · 离线本地播放" : "",
+  ].join("");
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">播放</h1>
-          <p className="mt-1 break-words text-sm text-zinc-500">
-            {isPlaying ? "正在播放" : "已暂停"}
-            {currentChapter ? ` · ${currentChapter.title}` : ""}
-            {rate !== 1 ? ` · ${rate}×` : ""}
-            {offline ? " · 离线本地播放" : ""}
+          <p
+            className="mt-1 w-full truncate text-sm text-zinc-500"
+            title={statusText}
+          >
+            {statusText}
           </p>
         </div>
       </header>
