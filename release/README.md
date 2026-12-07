@@ -11,8 +11,6 @@
 | `shelf-native-1.0.4-1-fnos.fpk` | 21 MB | 飞牛 **原生 x86_64 FPK**，自带后端、WebUI 与 Python 运行环境 | 飞牛应用中心手动安装 |
 | `shelf-native-1.0.4-1-fnos.fpk.sha256` | 约 100 B | 1.0.4 FPK 的 SHA-256 | `sha256sum -c` |
 | `SHA256SUMS-1.0.4` | 约 200 B | 1.0.4 APK + FPK 统一校验清单 | `sha256sum -c SHA256SUMS-1.0.4` |
-| `shelf-1.0.3-linux-amd64-docker.tar.gz` | 92 MB | Docker 离线镜像，含 `shelf:1.0.3` 与 `shelf:latest` | `docker load -i` 后运行 |
-| `SHA256SUMS-1.0.3` | 约 300 B | 1.0.3 三个产物的统一校验清单 | `sha256sum -c SHA256SUMS-1.0.3` |
 
 ## 1.0.4 主要变化
 
@@ -77,7 +75,5 @@ shelf-native-1.0.0-1-arm-fnos.fpk
 ## Docker 镜像
 
 ```bash
-docker load -i shelf-1.0.3-linux-amd64-docker.tar.gz
-# 或
 docker pull ghcr.io/subject2019/shelf:1.0.3
 ```
