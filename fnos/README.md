@@ -132,7 +132,7 @@ ${wizard_port:-${TRIM_SERVICE_PORT:-18080}}:8080
 
 默认 `18080`。如果 `18080` 已被其他服务占用，安装时改成 `8090`、`18081` 等即可；无需修改 manifest。
 
-`manifest` 保留 `service_port = 18080` 作为默认元数据，并设置 `checkport = false`，因为实际端口由安装向导决定。
+`manifest` 使用 `service_port = ${wizard_port}` 并开启 `checkport = true`，由 fnOS 按安装向导选择的实际端口做启动前检查；该能力要求 fnOS ≥ 1.2.1200，因此 manifest 同时声明 `os_min_version = 1.2.1200`。
 
 ## 数据与凭据
 
