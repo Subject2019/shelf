@@ -656,7 +656,7 @@ def _persist_book(
         _rebuild_tracks(session, book, parsed, media_records, now)
 
     # 没有封面时才抽取，手工上传过的不会被扫描覆盖
-    if book.cover_path is None and parsed.tracks:
+    if not book.cover_path and parsed.tracks:
         _attach_cover(book, parsed, library)
 
     session.commit()
@@ -664,15 +664,27 @@ def _persist_book(
 
 
 def _attach_cover(book: Book, parsed: ParsedBook, library: Library) -> None:
-    """抽取内嵌/同目录封面；任何失败都只记日志，不影响扫描。"""
-    try:
-        media_path = Path(library.root_path) / parsed.tracks[0].media_rel_path
-        data = extract_from_media(media_path)
-        if not data:
+    """抽取内嵌/同目录封面；任何失败都只记日志，不影响扫描。
+
+    有些书第一轨没有封面、后续轨才带内嵌图片，因此逐轨尝试。
+    """
+    root = Path(library.root_path)
+    for track in parsed.tracks:
+        try:
+            media_path = root / track.media_rel_path
+            data = extract_from_media(media_path)
+            if not data:
+                continue
+            book.cover_path = save_cover(book.id, data, get_settings().covers_dir)
             return
-        book.cover_path = save_cover(book.id, data, get_settings().covers_dir)
-    except Exception:  # noqa: BLE001
-        logger.warning("封面抽取失败 book=%s", book.id, exc_info=True)
+        except Exception:  # noqa: BLE001
+            logger.debug(
+                "从音轨抽取封面失败 book=%s media=%s",
+                book.id,
+                track.media_rel_path,
+                exc_info=True,
+            )
+    logger.warning("未找到可用封面 book=%s", book.id)
 
 
 def _find_existing_book(
