@@ -24,7 +24,8 @@ fun AuthAsyncImage(
     val context = LocalContext.current
     val token = (context.applicationContext as? ShelfApp)?.graph?.auth?.accessToken
     val request = ImageRequest.Builder(context).data(url)
-    if (!token.isNullOrBlank()) {
+    val local = url.startsWith("file://") || url.startsWith("content://")
+    if (!local && !token.isNullOrBlank()) {
         request.setHeader("Authorization", "Bearer $token")
     }
     AsyncImage(

@@ -45,7 +45,7 @@ yarn-error.log*
 pnpm-debug.log*
 *.tsbuildinfo
 
-# ---------- Android（原生 Compose 版，已搁置） ----------
+# ---------- Android（原生 Compose 版，官方客户端） ----------
 android/.gradle/
 android/build/
 android/app/build/
@@ -58,6 +58,7 @@ android/.idea/
 *.jks
 *.keystore
 android-pwa/keystore.properties
+android/keystore.properties
 
 # ---------- Android（android-pwa WebView 壳） ----------
 android-pwa/.gradle/

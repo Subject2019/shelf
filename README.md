@@ -48,7 +48,7 @@
 
 ## 简介
 
-shelf 是一个面向 NAS 的自托管有声书服务器。把有声书目录挂载进容器，shelf 会自动扫描、识别标签 / 章节 / CUE、提取封面并入库；网页端提供完整的播放器，支持多端进度同步；同一套 WebUI 也可作为 Android 壳使用（WebView 负责界面，原生 Media3 负责后台播放与状态栏/锁屏控制）。
+shelf 是一个面向 NAS 的自托管有声书服务器。把有声书目录挂载进容器，shelf 会自动扫描、识别标签 / 章节 / CUE、提取封面并入库；网页端提供完整的播放器，支持多端进度同步；原生 Android App 使用同一套账号与书库，支持按章节离线下载播放。
 
 设计目标是 **单容器 + SQLite** 的轻量部署：无需额外的数据库或消息队列，一台普通 NAS 即可承载大规模文件索引与多路并发播放。
 
@@ -137,10 +137,10 @@ shelf 是一个面向 NAS 的自托管有声书服务器。把有声书目录挂
 ### 客户端
 
 - WebUI 响应式布局，浏览器直接使用（未内置 service worker，暂不等同完整 PWA）
-- Android 壳（`android-pwa/`，包名 `com.shelf.pwa`，当前 1.0.4）：WebView 复用 WebUI，原生 Media3 负责后台播放；状态栏/锁屏提供上一集、播放/暂停、下一集、封面和当前单集进度条；进度由原生服务每 15 秒直报，划掉后台也会继续同步
-- 离线模式：APK 内置 WebUI 和本机 API，支持整本/按章节下载；断网后仍可浏览离线书架、搜索、设置、章节、进度和书签，未下载章节灰色不可播
-- 原生播放依赖服务端 WebUI 中的 `ShelfPlayer` 适配层；升级 APK 或前端后请保持两端一致，否则会回退到 WebView `<audio>`，状态栏不显示媒体卡片
-- 原生 Compose 版（`android/`）为早期实验，已搁置；其 Media3 播放服务已被 WebView 壳复用
+- 原生 Android App（`android/`，包名 `com.echoshelf.app`，当前 1.0.4）：Kotlin + Jetpack Compose 原生界面，Media3 前台服务后台播放，状态栏/锁屏提供播放控制、封面与当前单集进度条；进度实时上报，多端同步
+- 离线模式：支持按章节切片下载；断网后仍可浏览离线书架、搜索、设置、章节、进度和书签，未下载章节灰色不可播；在线时优先播放本地章节，未下载章节回落到服务端章节流
+- 播放器同时支持整文件多音轨与按章节切片两种模式，内置章节列表、书签、进度回溯、倍速、定时关闭、跳过片头片尾与自动连播
+- 原 WebView 壳（`android-pwa/`，包名 `com.shelf.pwa`）自 1.0.4 起停止更新，仅作历史保留
 
 ## 技术栈
 
@@ -148,7 +148,7 @@ shelf 是一个面向 NAS 的自托管有声书服务器。把有声书目录挂
 |---|---|
 | 后端 | Python 3.11+ · FastAPI · SQLAlchemy 2.0 · Alembic · SQLite（WAL / FTS5）· mutagen · ffmpeg |
 | 网页端 | React 18 · TypeScript · Vite · TailwindCSS · Zustand · TanStack Query |
-| 移动端 | Android WebView 壳 + 原生 Media3 播放（`android-pwa/`） |
+| 移动端 | Android 原生 Compose + Media3 播放（`android/`，`android-pwa/` 已停止更新） |
 | 部署 | Docker 多阶段构建（单镜像含前端静态资源）· docker compose · systemd |
 
 ## 架构概览
@@ -173,7 +173,7 @@ shelf 是一个面向 NAS 的自托管有声书服务器。把有声书目录挂
 
 > Android APK 只是客户端，需要连接一个正在运行的 shelf 服务端；飞牛 fpk 和 Docker 镜像都包含服务端。
 >
-> 1.0.4 更新 Android APK 与飞牛原生 FPK 的内置 WebUI；Docker 镜像仍为 1.0.3。
+> 1.0.4 原生 Android App 支持按章节离线下载播放；飞牛原生 FPK 的内置 WebUI 同步为 1.0.4；Docker 镜像仍为 1.0.3。
 >
 > 一键部署 / 升级 / 卸载脚本和 compose 配置在 [Subject2019/shelf-docker](https://github.com/Subject2019/shelf-docker)。
 >
@@ -255,39 +255,42 @@ npm run dev        # http://localhost:5173 ，/api 代理到 127.0.0.1:8080
 docker build -f deploy/docker/Dockerfile -t shelf:latest .
 ```
 
-### Android 客户端（android-pwa）
+### Android 客户端（原生 Compose）
 
 <p>
   <a href="https://github.com/Subject2019/shelf-docker/raw/main/release/shelf-1.0.4.apk"><img alt="下载 Android APK" src="https://img.shields.io/badge/下载-Android%201.0.4-3DDC84?style=for-the-badge&logo=android&logoColor=white" /></a>
 </p>
 
-WebView 壳内置 WebUI 和本机离线 API：联网时从服务器加载页面；断网时自动切到 `127.0.0.1` 本机书库，音频播放由原生 Media3 前台服务接管。完整说明见 [`android-pwa/README.md`](./android-pwa/README.md)。
+自 1.0.4 起，Android 官方客户端为 `android/` 下的原生 Compose App（包名 `com.echoshelf.app`，约 14 MB，release 签名）：界面、登录、书库、搜索、详情、播放器与设置全部原生实现，不依赖服务端 WebUI。原 `android-pwa/` WebView 壳（`com.shelf.pwa`）已停止更新。完整说明见 [`android/README.md`](./android/README.md)。
+
+- 按章节切片下载与离线播放：章节行可单章下载，下载面板支持下载全部 / 暂停 / 继续 / 补全剩余 / 删除；至少下载一章即可离线显示在书架，离线时未下载章节置灰不可播
+- 播放器支持整文件多音轨与章节切片双模式，提供章节列表、书签、进度回溯、倍速、音量、定时关闭、跳过片头片尾与自动连播
+- 进度立即上报、每 15 秒节流，多端同步；离线时本机缓存进度供续听
+- 支持 6 套主题色与深/浅色模式，首页收听统计、书库筛选排序、网格/列表视图
 
 **构建**
 
 ```bash
-cd android-pwa
+cd android
 ./gradlew assembleRelease
 # 产物：app/build/outputs/apk/release/app-release.apk
 ```
 
-需要 JDK 17+ 与 Android SDK 35；首次构建会下载 Gradle 8.7、AGP 和 Media3 1.3.1。release 签名使用本地 `android-pwa/keystore.properties` 与 `release.keystore`（不提交），请备份密钥。
+需要 JDK 17+ 与 Android SDK 35。release 签名使用本地 `android/keystore.properties` 与 `android/release.keystore`（不提交），请备份密钥。
 
 **安装与连接**
 
-1. 安装 APK（允许未知来源）。
-2. 首次启动填写 shelf 地址，例如 `http://<NAS_IP>:8080`；开发环境可填 Vite 地址 `http://<开发机_IP>:5173`。
-3. Android 13+ 首次启动会申请通知权限，必须允许，否则状态栏/锁屏没有媒体卡片。
-4. 长按页面可随时「更改服务器」。
+1. 安装 APK（允许未知来源）。之前安装过 debug 签名的旧原生版需要先卸载；旧 WebView 壳包名不同，可与新 App 并存。
+2. 首次启动填写服务器地址，例如 `http://<NAS_IP>:8080`。
+3. Android 13+ 首次启动会申请通知权限，建议允许，否则状态栏/锁屏没有媒体卡片。
+4. 登录后即可同步同一账号的书库与播放进度。
 
 **通知与播放**
 
-- 按钮顺序：上一集、快退 15 秒、播放/暂停、快进 15 秒、下一集；全部以标准播放器动作提交，具体间距由手机系统媒体卡片决定。
-- 封面由网页抓取后以字节写入 `MediaMetadata`，不依赖系统加载远程封面。
-- 对系统暴露当前音轨的真实时长和当前项 seek 命令，因此状态栏/锁屏媒体卡片会显示可拖动的单集进度条；具体样式和位置由 ROM 决定。
+- 后台播放由 Media3 `MediaSessionService` 前台服务托管，支持状态栏/锁屏媒体控制与息屏续播。
+- 系统媒体卡片显示封面与当前单集进度条；具体样式和位置由 ROM 决定。
 - 系统媒体卡片不支持音量滑杆，音量使用 App 内音量条或手机音量键。
-
-> **前端必须同步更新**：壳只提供原生桥，网页不调用 `ShelfPlayer` 时仍走 WebView `<audio>`。生产环境更新 APK 后，需要重新构建并部署 `web/`（Docker 镜像或静态 `dist`）。
+- 离线下载遵循 [`docs/CLIENT_DOWNLOAD.md`](./docs/CLIENT_DOWNLOAD.md)，服务端需开启 `enable_chapter_cache` 并具备 ffmpeg；下载队列串行执行，进程被杀后可在详情页/设置页继续。
 
 ### 飞牛 fnOS（fpk）
 
@@ -383,11 +386,11 @@ cd android-pwa
 shelf/
 ├── backend/                 FastAPI 服务（app/ + alembic/ + tests/）
 ├── web/                     React 网页端（Vite）
-├── android-pwa/             Android WebView 壳 + 原生 Media3 播放
-│   ├── app/src/main/java/com/shelf/pwa/           壳、设置页与 JS 桥
-│   ├── app/src/main/java/com/shelf/pwa/player/    Media3 服务 / 控制器
-│   └── README.md                                  构建、连接与通知说明
-├── android/                 原生 Compose 版（实验，已搁置）
+├── android/                 原生 Compose 客户端（官方 Android App）
+│   ├── app/src/main/java/com/echoshelf/app/        界面、数据、播放器
+│   └── README.md                                   构建、功能与限制说明
+├── android-pwa/             Android WebView 壳（已停止更新，历史保留）
+│   └── app/src/main/java/com/shelf/pwa/            壳、设置页、JS 桥与 Media3 服务
 ├── fnos/                    飞牛 fnOS 应用工程（fpk / Compose / 安装向导）
 ├── deploy/
 │   ├── docker/              Dockerfile / entrypoint / compose
@@ -410,7 +413,8 @@ shelf/
 | [docs/DATA_MODEL.md](./docs/DATA_MODEL.md) | 数据库表结构 |
 | [docs/AUDIO_FORMATS.md](./docs/AUDIO_FORMATS.md) | 音频格式 / 章节 / CUE 支持矩阵 |
 | [docs/CLIENT_DOWNLOAD.md](./docs/CLIENT_DOWNLOAD.md) | 客户端按章节下载约定 |
-| [android-pwa/README.md](./android-pwa/README.md) | Android 壳构建、连接与通知说明 |
+| [android/README.md](./android/README.md) | 原生 Android 客户端构建、功能与限制说明 |
+| [android-pwa/README.md](./android-pwa/README.md) | 旧 WebView 壳说明（已停止更新，历史保留） |
 | [fnos/README.md](./fnos/README.md) | 飞牛 fnOS 应用包构建、安装与目录说明 |
 | [docs/DEPLOY_NAS.md](./docs/DEPLOY_NAS.md) | NAS 部署与运维 |
 | [Subject2019/shelf-docker](https://github.com/Subject2019/shelf-docker) | 公开 Docker 部署仓库 / 一键脚本 / APK Release |
@@ -432,20 +436,17 @@ shelf/
 修改 `ECHOSHELF_ADMIN_PASSWORD` 并重启（或开启同步开关）；也可进入容器执行 CLI 重置。
 
 **Android 状态栏/锁屏没有播放控件或封面？**
-先确认系统通知权限已允许（Android 13+），并确认 App 连接的是包含 `ShelfPlayer` 适配层的新前端（开发环境 5173，或已重建的生产镜像）。只更新 APK、服务端仍是旧 `web/dist` 时，网页不会调用原生桥，仍走 WebView `<audio>`。
+先确认系统通知权限已允许（Android 13+）。原生 App 通过 Media3 前台服务播放，播放/暂停/拖动/播完及每 15 秒会同步进度。
 
 **Android 桌面图标被裁切/只显示一小块？**
-自适应图标前景已限制在安全区；如果仍是旧图标，卸载重装，或重启启动器/清除启动器缓存，因为启动器会缓存图标资源。
+卸载重装，或重启启动器/清除启动器缓存，因为启动器会缓存图标资源。
 
-**Android 通知按钮间距和预期不一致？**
-按钮顺序由 App 固定为上一集、快退、播放/暂停、快进、下一集；进度条已对系统暴露，具体间距、分组和进度条样式由手机 ROM 的系统媒体卡片决定，部分 ROM 可能无法完全等分。
-
-**Android 划掉后台后进度少一段？**
-确认使用 1.0.0+ APK，并且服务端 `web/dist` 已更新：网页需要把 `bookId/baseUrl/token/deviceId` 注入原生服务，旧前端不会触发原生直报。可用 `adb logcat -s ShelfProgress` 查看上报结果；如果是 HTTP 401，等网页刷新 token 后会自动补传。
+**Android 离线下载提示失败或未下载章节无法在线播放？**
+确认服务端已开启章节缓存（`enable_chapter_cache`）并具备 ffmpeg；下载需要服务端生成章节切片。进程被杀后已下载部分会保留，可在详情页或设置页点继续续传。
 
 ## 路线图
 
-Web 端、Android 壳和离线本机 API 已进入 1.0.0；后续主要是发布、兼容性打磨和更多离线元数据能力。详见 [`docs/ROADMAP.md`](./docs/ROADMAP.md)。
+Web 端、原生 Android 客户端与按章节离线下载已进入 1.0.4；后续主要是发布、兼容性打磨和更多离线元数据能力。详见 [`docs/ROADMAP.md`](./docs/ROADMAP.md)。
 
 ## 参与贡献
 
@@ -454,7 +455,7 @@ Web 端、Android 壳和离线本机 API 已进入 1.0.0；后续主要是发布
 - 使用问题、功能建议：优先到 [Issues](https://github.com/Subject2019/shelf/issues) 搜索或新建；
 - 提交代码前，后端运行 `cd backend && .venv/bin/python -m pytest -q`；
 - 前端运行 `cd web && npm run build`，确保 TypeScript 和 Vite 构建通过；
-- Android 修改后运行 `cd android-pwa && ./gradlew assembleRelease`；
+- Android 修改后运行 `cd android && ./gradlew assembleRelease`；
 - 不要提交数据库、媒体文件、`secret.key`、签名密钥或真实环境配置。
 
 如果这个项目对你有帮助，欢迎给主项目点一个 Star。

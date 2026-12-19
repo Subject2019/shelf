@@ -15,6 +15,12 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    override fun onStop() {
+        super.onStop()
+        // 切后台/锁屏时主动刷一次进度，另一台设备能更快接上最新位置。
+        (application as ShelfApp).graph.player.reportProgress(force = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

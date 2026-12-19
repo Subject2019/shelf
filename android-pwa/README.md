@@ -1,6 +1,8 @@
-# android-pwa — Android WebView 壳
+# android-pwa — Android WebView 壳（已停止更新）
 
-**状态：1.0.4（2026-12-07）**。包名 `com.shelf.pwa`，minSdk 24 / targetSdk 35，AGP 8.5.2 + Gradle 8.7 + Media3 1.3.1 + Java 17。
+> **已停止更新**：自 Android 1.0.4 起官方客户端改为原生 Compose 版 [`android/`](../android/README.md)（包名 `com.echoshelf.app`）。本目录仅作历史保留，不再发布新版本或更新功能。
+
+**状态：1.0.4（2026-12-07，最后版本）**。包名 `com.shelf.pwa`，minSdk 24 / targetSdk 35，AGP 8.5.2 + Gradle 8.7 + Media3 1.3.1 + Java 17。
 
 不内置 WebUI：启动后加载服务器上的 shelf 网页，界面、登录、书库全部复用 WebUI。音频播放由原生 Media3 前台服务接管，因此支持后台播放、状态栏/锁屏媒体控制和息屏续播。
 
