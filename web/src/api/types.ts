@@ -16,7 +16,7 @@ export interface ProgressBrief {
   is_finished: boolean;
 }
 
-/** 进度回溯点：每本书最多 5 个「位置差异明显」的快照。 */
+/** 进度回溯点：同一集只保留一条，跨集才新增，最多 7 条。 */
 export interface ProgressHistoryItem {
   id: number;
   position_sec: number;
@@ -40,6 +40,8 @@ export interface RecentProgress {
   percent: number;
   updated_at: number;
   device_id: string | null;
+  is_playing?: boolean;
+  heartbeat_at?: number;
 }
 
 export interface RecentProgressList {
@@ -366,6 +368,7 @@ export interface ProgressPut {
   client_updated_at: number;
   explicit_seek?: boolean;
   finished?: boolean;
+  playing?: boolean;
 }
 
 export interface ProgressPutResult {
@@ -375,6 +378,9 @@ export interface ProgressPutResult {
   accepted: boolean;
   is_finished: boolean;
   updated_at: number;
+  device_id?: string | null;
+  is_playing?: boolean;
+  heartbeat_at?: number;
 }
 
 export interface ProgressOut {
@@ -387,6 +393,8 @@ export interface ProgressOut {
   device_id: string | null;
   client_updated_at: number;
   updated_at: number;
+  is_playing?: boolean;
+  heartbeat_at?: number;
 }
 
 export interface ApiErrorBody {

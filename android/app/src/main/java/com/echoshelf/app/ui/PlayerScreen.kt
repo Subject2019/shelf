@@ -81,6 +81,7 @@ import com.echoshelf.app.ui.theme.ShelfTextFieldColors
 import com.echoshelf.app.ui.theme.ShelfTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
@@ -138,15 +139,9 @@ fun PlayerScreen(
         if (bookId != null) return@LaunchedEffect
         restoring = true
         restoreError = null
-        var target = graph.lastPlayed.value
-        if (target == null) {
-            graph.refreshLastPlayed()
-            target = graph.lastPlayed.value
-        } else {
-            // 本机缓存先立即恢复，服务端记录在后台刷新。
-            scope.launch { graph.refreshLastPlayed() }
-        }
-        val snapshot = target
+        // 先尽量拉服务端共享进度（同一账号同书由网页/App 共用），失败时回落到本机缓存。
+        withTimeoutOrNull(3_000) { graph.refreshLastPlayed() }
+        val snapshot = graph.lastPlayed.value
         if (snapshot != null) {
             runCatching {
                 val loaded = graph.bookForOffline(snapshot.bookId)
@@ -1173,7 +1168,7 @@ private fun HistoryPanel(
     ) {
         item {
             Text(
-                "位置变化超过阈值时自动记一个点，最多保留 7 个；误拖进度条后可回到这里。",
+                "同一集内的进度合并为一条，跨集才会新增一条，最多保留 7 个；误拖进度条后可回到这里。",
                 style = MaterialTheme.typography.labelSmall,
                 color = c.textSecondary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

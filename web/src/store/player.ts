@@ -1,6 +1,6 @@
 /**
  * 全局播放器：单例 <audio> 由 PlayerBar 注册，路由切换不断音。
- * 进度上报遵循 ADR-0002：15s 定时 + 暂停/切轨/卸载上报，UI 跳转带 explicit_seek。
+ * 进度上报遵循 ADR-0002：播放中每 60s 心跳 + 暂停/切轨/卸载上报，UI 跳转带 explicit_seek。
  */
 
 import { create } from "zustand";
@@ -46,8 +46,16 @@ function readNum(key: string, fallback: number): number {
   const value = Number(raw);
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
-const REPORT_INTERVAL_MS = 15_000;
+const REPORT_INTERVAL_MS = 60_000;
 const SEEK_REPORT_DELAY_MS = 500;
+
+let lastProgressStamp = 0;
+/** 同一秒内多次上报时递增时间戳，避免同设备上报被服务端按幂等拒绝。 */
+function nextProgressTimestamp(): number {
+  const now = Math.floor(Date.now() / 1000);
+  lastProgressStamp = now > lastProgressStamp ? now : lastProgressStamp + 1;
+  return lastProgressStamp;
+}
 
 export interface TrackWithOffset extends Track {
   offsetSec: number;
@@ -389,7 +397,13 @@ interface PlayerState {
   setVolume: (volume: number) => void;
   toggleMute: () => void;
   close: () => void;
-  reportProgress: (explicitSeek?: boolean, keepalive?: boolean) => void;
+  reportProgress: (
+    explicitSeek?: boolean,
+    keepalive?: boolean,
+    playingOverride?: boolean,
+  ) => void;
+  /** 采用其他设备写入的共享进度：只定位，不回写、不改变播放状态。 */
+  seekToRemote: (absoluteSec: number) => void;
 
   setSleepDuration: (minutes: number, finishChapter: boolean) => void;
   setSleepChapters: (count: number) => void;
@@ -404,7 +418,11 @@ interface PlayerState {
 }
 
 export const usePlayer = create<PlayerState>((set, get) => {
-  function switchTo(track: TrackWithOffset, positionInTrack = 0) {
+  function switchTo(
+    track: TrackWithOffset,
+    positionInTrack = 0,
+    autoplay = true,
+  ) {
     if (nativePlayer) {
       const index = get().tracks.findIndex((item) => item.id === track.id);
       if (index >= 0) nativePlayer.seekToTrack(index, positionInTrack);
@@ -422,11 +440,40 @@ export const usePlayer = create<PlayerState>((set, get) => {
           0,
           Math.min(track.duration_sec, positionInTrack),
         );
-        void audioEl.play().catch(() => undefined);
+        if (autoplay) void audioEl.play().catch(() => undefined);
       },
       { once: true },
     );
     set({ trackId: track.id, positionSec: track.offsetSec + positionInTrack });
+  }
+
+  function seekLocal(absoluteSec: number, report: boolean) {
+    const state = get();
+    const target = trackAt(state.tracks, absoluteSec);
+    if (!target) return;
+
+    if (nativePlayer) {
+      const index = state.tracks.findIndex((track) => track.id === target.id);
+      if (index >= 0) {
+        nativePlayer.seekToTrack(index, absoluteSec - target.offsetSec);
+      }
+      set({ trackId: target.id, positionSec: absoluteSec });
+      if (report) scheduleSeekReport();
+      return;
+    }
+
+    if (!audioEl) return;
+    if (target.id !== state.trackId) {
+      switchTo(target, absoluteSec - target.offsetSec, state.isPlaying);
+      if (!state.isPlaying) audioEl.pause();
+    } else {
+      audioEl.currentTime = Math.max(
+        0,
+        Math.min(target.duration_sec, absoluteSec - target.offsetSec),
+      );
+      set({ positionSec: absoluteSec });
+    }
+    if (report) scheduleSeekReport();
   }
 
   function scheduleSeekReport() {
@@ -473,8 +520,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
           // 否则重新登录后点击「继续播放」只会 resume()，仍停在旧的第一章。
           await get().syncFromServer();
           const latest = await api.progress(bookId).catch(() => null);
-          if (latest && latest.position_sec > get().positionSec + 5) {
-            get().seekTo(latest.position_sec);
+          if (
+            latest &&
+            latest.updated_at > 0 &&
+            Math.abs(latest.position_sec - get().positionSec) > 5
+          ) {
+            get().seekToRemote(latest.position_sec);
           }
           if (nativePlayer) {
             const token = getAccessToken();
@@ -687,6 +738,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
           nativePlayer.play(JSON.stringify(payload));
           set({ isPlaying: true });
           startReporting();
+          get().reportProgress(false, false, true);
           return;
         }
 
@@ -732,31 +784,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     seekTo(absoluteSec) {
-      const state = get();
-      const target = trackAt(state.tracks, absoluteSec);
-      if (!target) return;
+      seekLocal(absoluteSec, true);
+    },
 
-      if (nativePlayer) {
-        const index = state.tracks.findIndex((track) => track.id === target.id);
-        if (index >= 0) {
-          nativePlayer.seekToTrack(index, absoluteSec - target.offsetSec);
-        }
-        set({ trackId: target.id, positionSec: absoluteSec });
-        scheduleSeekReport();
-        return;
-      }
-
-      if (!audioEl) return;
-      if (target.id !== state.trackId) {
-        switchTo(target, absoluteSec - target.offsetSec);
-      } else {
-        audioEl.currentTime = Math.max(
-          0,
-          Math.min(target.duration_sec, absoluteSec - target.offsetSec),
-        );
-        set({ positionSec: absoluteSec });
-      }
-      scheduleSeekReport();
+    seekToRemote(absoluteSec) {
+      seekLocal(absoluteSec, false);
     },
 
     seekWithUndo(absoluteSec) {
@@ -919,7 +951,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     close() {
-      get().reportProgress(false);
+      get().reportProgress(false, false, false);
       get().clearSleep();
       stopReporting();
       if (nativePlayer) nativePlayer.stop();
@@ -1042,38 +1074,43 @@ export const usePlayer = create<PlayerState>((set, get) => {
       lastSyncAt = nowMs;
 
       try {
-        const { items } = await api.recentProgress(10);
         const mine = deviceId();
         const nowSec = Math.floor(Date.now() / 1000);
+        const [recentResult, progress] = await Promise.all([
+          api.recentProgress(10).catch(() => ({ items: [] })),
+          api.progress(state.book.id).catch(() => null),
+        ]);
 
-        // 找「最近 2 分钟内、另一台设备」写的最新一条：
-        // 只取 items[0] 会被本机自己的写入盖住，看不到别人。
-        const latest = items.find(
+        // 其他书：另一台设备最近 2 分钟内写过（或正在播放）时提示是否切过去。
+        const other = recentResult.items.find(
           (item) =>
-            item.device_id !== mine && nowSec - item.updated_at <= 120,
+            item.device_id !== mine &&
+            item.book_id !== state.book!.id &&
+            (item.is_playing || nowSec - item.updated_at <= 120),
         );
-        if (!latest) return;
-
-        if (latest.book_id !== state.book.id) {
-          const key = `${latest.book_id}:${latest.updated_at}`;
-          if (dismissedRemoteKey === key) return;
-          set({
-            remoteProgress: {
-              bookId: latest.book_id,
-              title: latest.title,
-              positionSec: latest.position_sec,
-              deviceId: latest.device_id,
-              updatedAt: latest.updated_at,
-            },
-          });
+        if (other) {
+          const key = `${other.book_id}:${other.updated_at}`;
+          if (dismissedRemoteKey !== key) {
+            set({
+              remoteProgress: {
+                bookId: other.book_id,
+                title: other.title,
+                positionSec: other.position_sec,
+                deviceId: other.device_id,
+                updatedAt: other.updated_at,
+              },
+            });
+          }
           return;
         }
-
         set({ remoteProgress: null });
-        // 同一本书：播放中不打断，暂停时才跟随过去
-        if (state.isPlaying) return;
-        if (Math.abs(latest.position_sec - state.positionSec) < 15) return;
-        state.seekTo(latest.position_sec);
+
+        // 同一本书：账号共享同一条进度，暂停时跟随其他设备写入的最新位置。
+        if (!progress || progress.updated_at <= 0) return;
+        if (progress.device_id === mine) return;
+        if (get().isPlaying) return;
+        if (Math.abs(progress.position_sec - get().positionSec) < 5) return;
+        get().seekToRemote(progress.position_sec);
         flashNotice("已同步其他设备的进度");
       } catch {
         // 网络抖动时静默失败，下一次回到前台会重试
@@ -1124,23 +1161,30 @@ export const usePlayer = create<PlayerState>((set, get) => {
       }
     },
 
-    reportProgress(explicitSeek = false, keepalive = false) {
+    reportProgress(
+      explicitSeek = false,
+      keepalive = false,
+      playingOverride?: boolean,
+    ) {
       const state = get();
       const book = state.book;
       if (!book) return;
 
       const token = getAccessToken();
-      // 网页平时每 15 秒会调到这里，顺手把刷新后的 token 推给原生服务。
+      // 网页平时每 60 秒会调到这里，顺手把刷新后的 token 推给原生服务。
       if (nativePlayer && token) nativePlayer.setAuth?.(token);
 
       const currentTrack = findTrackById(state.tracks, state.trackId);
+      // 页面卸载时定时任务停止，直接判定为暂停在当前点。
+      const playing = keepalive ? false : (playingOverride ?? state.isPlaying);
       const payload = {
         track_id: currentTrack?.progressTrackId ?? state.trackId,
         position_sec: Number(state.positionSec.toFixed(3)),
         playback_rate: state.rate,
         device_id: deviceId(),
-        client_updated_at: Math.floor(Date.now() / 1000),
+        client_updated_at: nextProgressTimestamp(),
         explicit_seek: explicitSeek,
+        playing,
       };
 
       if (keepalive) {
@@ -1157,7 +1201,23 @@ export const usePlayer = create<PlayerState>((set, get) => {
         return;
       }
 
-      api.putProgress(book.id, payload).catch(() => undefined);
+      api
+        .putProgress(book.id, payload)
+        .then((result) => {
+          if (result.accepted) return;
+          const current = get();
+          if (!current.book || current.book.id !== book.id) return;
+          if (current.isPlaying) return;
+          if (result.device_id && result.device_id === deviceId()) return;
+          if (
+            Math.abs(result.position_sec - current.positionSec) < 5
+          ) {
+            return;
+          }
+          current.seekToRemote(result.position_sec);
+          flashNotice("已同步其他设备的进度");
+        })
+        .catch(() => undefined);
     },
   };
 });
@@ -1320,6 +1380,7 @@ function setupNativePlayerState(): void {
       }
       if (!wasPlaying && state.playing) {
         startReporting();
+        usePlayer.getState().reportProgress(false, false, true);
       }
     } catch {
       // 原生状态格式异常时忽略，不影响网页播放

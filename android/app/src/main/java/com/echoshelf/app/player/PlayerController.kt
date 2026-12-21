@@ -61,6 +61,9 @@ data class PlayerState(
     val unavailableChapterIdxs: Set<Int> = emptySet(),
 )
 
+private const val REPORT_INTERVAL_MS = 60_000L
+private const val REMOTE_SYNC_INTERVAL_MS = 30_000L
+
 private data class PlaylistItem(
     val trackId: Int,
     val title: String,
@@ -96,6 +99,8 @@ class PlayerController(
     private var unavailableChapterIdxs: Set<Int> = emptySet()
     private var totalDuration: Double = 0.0
     private var lastReportAt = 0L
+    private var lastRemoteSyncAt = 0L
+    private var syncingRemote = false
     private var stopInProgress = false
     private var reconciling = false
     private var sleepDeadline = 0L
@@ -115,14 +120,15 @@ class PlayerController(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             refresh()
             if (detail != null && !stopInProgress) {
-                if (isPlaying) reportProgress() else reportProgress(force = true)
+                if (isPlaying) reportProgress(force = true, playing = true)
+                else reportProgress(force = true, playing = false)
             }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             refresh()
             if (playbackState == Player.STATE_ENDED && detail != null && !stopInProgress) {
-                reportProgress(finished = wholeBookEnd(), force = true)
+                reportProgress(finished = wholeBookEnd(), force = true, playing = false)
             }
         }
 
@@ -194,11 +200,17 @@ class PlayerController(
         refresh()
 
         val now = System.currentTimeMillis()
+        if (now - lastRemoteSyncAt >= REMOTE_SYNC_INTERVAL_MS) {
+            lastRemoteSyncAt = now
+            if (!player.isPlaying) {
+                scope.launch { syncFromServer() }
+            }
+        }
         if (player.isPlaying) {
             if (sleepDeadline > 0 && now >= sleepDeadline) {
                 clearSleep()
                 player.pause()
-                reportProgress(force = true)
+                reportProgress(force = true, playing = false)
                 return
             }
             val idx = player.currentMediaItemIndex
@@ -210,7 +222,7 @@ class PlayerController(
             if (sleepAtSegmentEnd && _state.value.positionSec >= segEnd - 0.25) {
                 clearSleep()
                 player.pause()
-                reportProgress(force = true)
+                reportProgress(force = true, playing = false)
                 return
             }
 
@@ -223,7 +235,7 @@ class PlayerController(
                     }
                     if (player.isPlaying) {
                         player.pause()
-                        reportProgress(force = true)
+                        reportProgress(force = true, playing = false)
                         return
                     }
                 }
@@ -234,12 +246,12 @@ class PlayerController(
                 inItem >= itemDur - 0.8
             ) {
                 player.pause()
-                reportProgress(force = true)
+                reportProgress(force = true, playing = false)
                 return
             }
 
-            if (now - lastReportAt >= 15_000) {
-                reportProgress()
+            if (now - lastReportAt >= REPORT_INTERVAL_MS) {
+                reportProgress(playing = true)
             }
         }
     }
@@ -600,7 +612,7 @@ class PlayerController(
         if (autoPlay) {
             player.play()
             refresh()
-            reportProgress(force = true)
+            reportProgress(force = true, playing = true)
         } else {
             player.pause()
             refresh()
@@ -647,7 +659,12 @@ class PlayerController(
         // 并同步上报目标位置，避免 seek 引发的缓冲/暂停回调把旧位置写回服务端。
         _state.value = _state.value.copy(positionSec = target)
         if (explicitSeek) {
-            reportProgress(explicitSeek = true, force = true, positionOverride = target)
+            reportProgress(
+                explicitSeek = true,
+                force = true,
+                positionOverride = target,
+                playing = player.isPlaying,
+            )
             scope.launch {
                 delay(200)
                 if (detail != null) refresh()
@@ -739,7 +756,7 @@ class PlayerController(
         controller?.setPlaybackSpeed(r)
         Prefs.defaultRate = r
         _state.value = _state.value.copy(rate = r)
-        reportProgress(force = true)
+        reportProgress(force = true, playing = controller?.isPlaying == true)
     }
 
     fun setVolume(volume: Float) {
@@ -769,6 +786,7 @@ class PlayerController(
         explicitSeek: Boolean = false,
         force: Boolean = false,
         positionOverride: Double? = null,
+        playing: Boolean? = null,
     ) {
         val book = detail ?: return
         val player = controller ?: return
@@ -794,6 +812,7 @@ class PlayerController(
             trackId = items.getOrNull(index)?.trackId
         }
         val rate = player.playbackParameters.speed.toDouble()
+        val isPlaying = playing ?: player.isPlaying
         lastReportAt = now
         // 先落本机缓存：即使上报失败或进程马上被杀，重进后仍能接着这个位置。
         graph.rememberPlayback(book, position, totalDuration, finished = finished)
@@ -806,9 +825,18 @@ class PlayerController(
                     finished = finished,
                     explicitSeek = explicitSeek,
                     trackId = trackId,
+                    playing = isPlaying,
                 )
             }.getOrNull() ?: return@launch
-            // 服务端拒绝本次写入（例如被其他设备更新的进度覆盖）：以返回值回写本地播放位置。
+            // 用服务端返回的权威位置/更新时间回写本机缓存。
+            graph.rememberPlayback(
+                book,
+                result.positionSec,
+                totalDuration,
+                finished = result.isFinished,
+                updatedAt = result.updatedAt,
+            )
+            // 服务端拒绝本次写入（例如另一台设备正在播放）：以返回值回写本地播放位置。
             if (!result.accepted && detail?.id == book.id) {
                 scope.launch {
                     if (detail?.id != book.id) return@launch
@@ -817,6 +845,39 @@ class PlayerController(
                     reconciling = false
                 }
             }
+        }
+    }
+
+    /** 暂停/前台空闲时拉取账号共享进度，跟随另一台设备（网页/App）的最新位置。 */
+    private suspend fun syncFromServer() {
+        if (syncingRemote || stopInProgress || reconciling) return
+        val book = detail ?: return
+        val player = controller ?: return
+        if (player.isPlaying || items.isEmpty()) return
+        syncingRemote = true
+        try {
+            val remote = withTimeoutOrNull(2_500) {
+                runCatching { graph.progress(book.id) }.getOrNull()
+            } ?: return
+            if (detail?.id != book.id || stopInProgress || player.isPlaying) return
+            if (remote.updatedAt <= 0 || remote.deviceId == graph.auth.deviceId) return
+            val current = _state.value.positionSec
+            if (kotlin.math.abs(remote.positionSec - current) <= 2.0) return
+            reconciling = true
+            try {
+                seekInternal(remote.positionSec, explicitSeek = false)
+            } finally {
+                reconciling = false
+            }
+            graph.rememberPlayback(
+                book,
+                remote.positionSec,
+                totalDuration,
+                finished = remote.isFinished,
+                updatedAt = remote.updatedAt,
+            )
+        } finally {
+            syncingRemote = false
         }
     }
 
@@ -862,6 +923,7 @@ class PlayerController(
                             finished = finished,
                             explicitSeek = pending != null,
                             trackId = trackId,
+                            playing = false,
                         )
                     }
                 }

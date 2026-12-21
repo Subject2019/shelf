@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.security import get_current_user
 from app.db.base import now_ts
 from app.db.session import get_db
-from app.models import Book, Progress, ProgressHistory, Track, User
+from app.models import Book, Chapter, Progress, ProgressHistory, Track, User
 from app.schemas.progress import (
     ProgressHistoryItem,
     ProgressHistoryList,
@@ -22,8 +22,10 @@ from app.schemas.progress import (
 from app.services.permissions import require_visible_book, visible_library_ids
 from app.services.progress import (
     ProgressState,
+    effective_playing,
     locate_track,
     merge_progress,
+    resolve_episode_key,
     track_position,
     track_start_offsets,
 )
@@ -64,6 +66,7 @@ def list_recent_progress(
     ).all()
 
     items: list[RecentProgressItem] = []
+    now = now_ts()
     for progress, book in rows:
         percent = (
             0.0
@@ -85,6 +88,10 @@ def list_recent_progress(
                 percent=round(percent, 2),
                 updated_at=progress.updated_at,
                 device_id=progress.device_id,
+                is_playing=effective_playing(
+                    progress.is_playing, progress.heartbeat_at, now
+                ),
+                heartbeat_at=progress.heartbeat_at,
             )
         )
     return RecentProgressList(items=items)
@@ -98,6 +105,7 @@ def get_progress(
 ) -> ProgressOut:
     book = require_visible_book(db, current_user, book_id)
     row = db.get(Progress, (current_user.id, book.id))
+    now = now_ts()
     if row is None:
         return ProgressOut(
             book_id=book.id,
@@ -109,6 +117,8 @@ def get_progress(
             device_id=None,
             client_updated_at=0,
             updated_at=0,
+            is_playing=False,
+            heartbeat_at=0,
         )
     return ProgressOut(
         book_id=book.id,
@@ -120,6 +130,8 @@ def get_progress(
         device_id=row.device_id,
         client_updated_at=row.client_updated_at or 0,
         updated_at=row.updated_at,
+        is_playing=effective_playing(row.is_playing, row.heartbeat_at, now),
+        heartbeat_at=row.heartbeat_at,
     )
 
 
@@ -151,6 +163,13 @@ def put_progress(
         if payload.track_id in offsets
         else locate_track(offsets, tracks, payload.position_sec)
     )
+    chapters = list(
+        db.scalars(
+            select(Chapter)
+            .where(Chapter.book_id == book.id)
+            .order_by(Chapter.idx, Chapter.id)
+        )
+    )
 
     old_row = db.get(Progress, (current_user.id, book.id))
     old_position = old_row.position_sec if old_row is not None else None
@@ -159,6 +178,9 @@ def put_progress(
             position_sec=old_row.position_sec,
             track_id=old_row.track_id,
             client_updated_at=old_row.client_updated_at or 0,
+            device_id=old_row.device_id,
+            is_playing=old_row.is_playing,
+            heartbeat_at=old_row.heartbeat_at,
         )
         if old_row is not None
         else None
@@ -170,6 +192,8 @@ def put_progress(
             position_sec=payload.position_sec,
             track_id=track_id,
             client_updated_at=payload.client_updated_at,
+            device_id=payload.device_id,
+            is_playing=payload.playing,
         ),
         server_now=now,
         explicit_seek=payload.explicit_seek,
@@ -188,11 +212,13 @@ def put_progress(
         row.playback_rate = payload.playback_rate
         row.device_id = payload.device_id
         row.client_updated_at = decision.client_updated_at
+        row.is_playing = payload.playing
+        row.heartbeat_at = now
         row.is_finished = payload.finished or (
             total > 0 and decision.position_sec >= total - FINISH_TOLERANCE_SEC
         )
         row.updated_at = now
-        # 位置差异超过阈值才新增回溯点，阈值内只刷新最新一条
+        # 同一集内只刷新同一条回溯点，跨集才新增
         record_checkpoint(
             db,
             user_id=current_user.id,
@@ -200,7 +226,12 @@ def put_progress(
             position_sec=decision.position_sec,
             track_id=decision.track_id,
             device_id=payload.device_id,
-            total_duration_sec=total,
+            episode_key=resolve_episode_key(
+                position_sec=decision.position_sec,
+                track_id=decision.track_id,
+                tracks=tracks,
+                chapters=chapters,
+            ),
             now=now,
         )
         # 收听统计：只有自然播放推进才算，拖动/跳章不计
@@ -229,6 +260,9 @@ def put_progress(
         accepted=decision.accepted,
         is_finished=row.is_finished,
         updated_at=row.updated_at,
+        device_id=row.device_id,
+        is_playing=effective_playing(row.is_playing, row.heartbeat_at, now),
+        heartbeat_at=row.heartbeat_at,
     )
 
 

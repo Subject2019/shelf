@@ -199,7 +199,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  /** 该账号在这本书上的进度回溯点（最多 5 条，新→旧）。 */
+  /** 该账号在这本书上的进度回溯点（最多 7 条，新→旧）。 */
   progressHistory: (bookId: number) =>
     request<ProgressHistoryList>(`/progress/${bookId}/history`),
 

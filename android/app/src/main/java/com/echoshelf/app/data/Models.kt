@@ -85,6 +85,8 @@ data class ProgressOut(
     @SerialName("device_id") val deviceId: String? = null,
     @SerialName("client_updated_at") val clientUpdatedAt: Long = 0,
     @SerialName("updated_at") val updatedAt: Long = 0,
+    @SerialName("is_playing") val isPlaying: Boolean = false,
+    @SerialName("heartbeat_at") val heartbeatAt: Long = 0,
 )
 
 @Serializable
@@ -98,6 +100,8 @@ data class RecentProgress(
     val percent: Double = 0.0,
     @SerialName("updated_at") val updatedAt: Long = 0,
     @SerialName("device_id") val deviceId: String? = null,
+    @SerialName("is_playing") val isPlaying: Boolean = false,
+    @SerialName("heartbeat_at") val heartbeatAt: Long = 0,
 )
 
 @Serializable
@@ -271,6 +275,7 @@ data class ProgressPut(
     @SerialName("client_updated_at") val clientUpdatedAt: Long,
     @SerialName("explicit_seek") val explicitSeek: Boolean = false,
     val finished: Boolean = false,
+    val playing: Boolean = false,
     @SerialName("track_id") val trackId: Int? = null,
 )
 
@@ -282,6 +287,9 @@ data class ProgressResult(
     val accepted: Boolean = true,
     @SerialName("is_finished") val isFinished: Boolean = false,
     @SerialName("updated_at") val updatedAt: Long = 0,
+    @SerialName("device_id") val deviceId: String? = null,
+    @SerialName("is_playing") val isPlaying: Boolean = false,
+    @SerialName("heartbeat_at") val heartbeatAt: Long = 0,
 )
 
 @Serializable

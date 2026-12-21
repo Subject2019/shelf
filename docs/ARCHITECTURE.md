@@ -83,28 +83,26 @@ GET /api/v1/books/{book_id}/tracks/{track_id}/stream
 
 ### 3.3 多端进度同步
 
+同一账号同一本书共享 `progress` 表的一行（主键 `user_id + book_id`）。
+
 ```
-客户端播放中每 15s（或暂停/切章/退出时）：
+网页端 / 安卓 App 播放中每 60s 心跳（暂停/切章/暂停/退出时立即上报）：
 PUT /api/v1/progress/{book_id}
-  { "track_id": 12, "position_sec": 733.5, "playback_rate": 1.25, "device_id": "web-abc", "client_updated_at": "..." }
+  { "track_id": 12, "position_sec": 733.5, "playback_rate": 1.25,
+    "device_id": "web-abc", "client_updated_at": "...", "playing": true }
 
-服务端合并规则（LWW + 单调不回退）：
-  1. 若 client_updated_at <= 已存 updated_at → 丢弃（旧数据）
-  2. 否则按 position 比较：
-     · 同一 track 且新 position < 旧 position - 30s，且未携带 "explicit_seek": true → 视为回退，保留较后位置
-     · 显式跳转（用户点章节/拖动）→ 直接采纳
-  3. 写库，返回权威值
+服务端合并规则（共享进度 + 心跳租约，见 ADR-0002）：
+  1. 同设备 client_updated_at <= 已存值 → 幂等拒绝（重复/迟到旧上报）
+  2. 另一设备心跳仍有效时，本设备的 playing=false 非显式上报不覆盖当前进度
+  3. 其余情况最后写入胜：切换设备、回听、跨集、显式跳转都更新共享进度
+  4. 保存 is_playing / heartbeat_at；超过 120s 无心跳视为暂停在当前点
+  5. 写库并返回权威值（位置、accepted、is_playing）
 ```
 
-客户端启动/进入书籍详情时 `GET /api/v1/progress/{book_id}` 拉权威值；书架 `GET /api/v1/progress/recent?limit=20` 展示「继续收听」。
+客户端启动/进入书籍详情/暂停时 `GET /api/v1/progress/{book_id}` 拉权威值并在暂停时跟随其它设备的最新位置；
+书架 `GET /api/v1/progress/recent?limit=20` 展示「继续收听」。
 
-Android 壳内有两路上报：
-
-- WebView 存活时，网页仍按 15s/暂停/seek/退出上报；
-- `PlaybackService` 不依赖 WebView，播放中每 15s 直接 `PUT`，暂停、seek、切轨、播放结束、从最近任务划掉、服务销毁时补报；
-- 网页把 `bookId/baseUrl/accessToken/deviceId` 通过 `PROGRESS_CONTEXT` 自定义命令注入服务，token 只存在内存；
-- 上报失败时最新位置写 `SharedPreferences`（`ProgressStore`），重开同一本书时补传，并在恢复播放时优先使用本地较新的位置；
-- access token 30 分钟过期且 WebView 已销毁时，服务无法续期，进度先本地保存，重开 App 后补传。
+播放器「进度」回溯点按集合并：同一集内只保留一条，跨集才新增，最多 7 条。
 
 ### 3.4 鉴权
 

@@ -1,10 +1,15 @@
-"""收听进度合并（ADR-0002）。
+"""收听进度合并。
 
-规则：客户端权威 + 最后写入胜 + 单调不回退 + 显式跳转豁免。
-纯函数实现，便于单测覆盖全部边界。
+同一账号同一本书共享 `progress` 表的一行。规则：
 
-`position_sec` 是全书绝对秒，因此「不回退」按绝对位置判断，跨轨同样成立：
-从第 3 轨回到第 1 轨、又没有标 `explicit_seek` 的上报一律视为旧设备补传而拒绝。
+- 客户端播放中每分钟上报一次（`playing=true`），暂停/退出时上报 `playing=false`；
+- 服务端保存最后上报的位置与心跳时间，超过 `HEARTBEAT_TTL_SEC` 未上报视为暂停，
+  位置保留在最后一次心跳处；
+- 同设备重复/迟到的旧时间戳直接拒绝（幂等）；
+- 其它设备的正常上报按最后写入胜，不再因设备时钟偏差或位置回退拒绝；
+- 另一台设备仍在活跃播放（租约未过期）时，拒绝暂停设备发来的非显式上报，
+  避免已暂停设备覆盖正在收听的进度；
+- 用户显式跳转（拖进度条/点章节）始终采纳。
 """
 
 from __future__ import annotations
@@ -14,7 +19,8 @@ from dataclasses import dataclass
 from app.models import Track
 
 MAX_CLOCK_SKEW_SEC = 300
-SEEK_TOLERANCE_SEC = 30.0
+HEARTBEAT_INTERVAL_SEC = 60
+HEARTBEAT_TTL_SEC = 120
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +28,9 @@ class ProgressState:
     position_sec: float
     track_id: int | None
     client_updated_at: int
+    device_id: str | None = None
+    is_playing: bool = False
+    heartbeat_at: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +39,8 @@ class MergeDecision:
     position_sec: float
     track_id: int | None
     client_updated_at: int
+    device_id: str | None = None
+    is_playing: bool = False
 
 
 def sane_timestamp(client_updated_at: int, server_now: int) -> int:
@@ -37,6 +48,13 @@ def sane_timestamp(client_updated_at: int, server_now: int) -> int:
     if abs(client_updated_at - server_now) > MAX_CLOCK_SKEW_SEC:
         return server_now
     return client_updated_at
+
+
+def effective_playing(is_playing: bool, heartbeat_at: int, server_now: int) -> bool:
+    """心跳租约仍有效才算正在播放；超时后按暂停处理（位置保留在最后一次心跳）。"""
+    if not is_playing or heartbeat_at <= 0:
+        return False
+    return server_now - heartbeat_at <= HEARTBEAT_TTL_SEC
 
 
 def merge_progress(
@@ -47,27 +65,84 @@ def merge_progress(
     explicit_seek: bool,
 ) -> MergeDecision:
     new_ts = sane_timestamp(new.client_updated_at, server_now)
-
-    # 1. 同一个或更早的时间戳：重复/迟到上报，直接拒绝（天然幂等）
-    if old is not None and new_ts <= old.client_updated_at:
-        return _keep(old)
-
-    # 2. 用户显式跳转无条件采纳
+    accepted = ProgressState(
+        position_sec=new.position_sec,
+        track_id=new.track_id,
+        client_updated_at=new_ts,
+        device_id=new.device_id,
+        is_playing=new.is_playing,
+        heartbeat_at=server_now if new.is_playing else 0,
+    )
+    if old is None:
+        return _accept(accepted)
     if explicit_seek:
-        return MergeDecision(True, new.position_sec, new.track_id, new_ts)
+        return _accept(accepted)
 
-    # 3. 绝对位置回退超过容差：视为旧设备补传/误报，保留较后位置。
-    #    position_sec 是全书绝对秒，正常换轨只会前进，所以跨轨回退也要拦住；
-    #    用户真的往回拖时前端会带 explicit_seek，走第 2 条。
-    if old is not None and new.position_sec < old.position_sec - SEEK_TOLERANCE_SEC:
+    # 同设备重复/迟到的上报：时间戳不前进则拒绝（天然幂等）。
+    if new.device_id == old.device_id and new_ts <= old.client_updated_at:
         return _keep(old)
 
-    # 4. 前进 / 跨轨 / 首次
-    return MergeDecision(True, new.position_sec, new.track_id, new_ts)
+    # 另一台设备仍在活跃播放时，暂停设备不要覆盖当前收听位置。
+    if (
+        effective_playing(old.is_playing, old.heartbeat_at, server_now)
+        and not new.is_playing
+        and old.device_id is not None
+        and new.device_id is not None
+        and old.device_id != new.device_id
+    ):
+        return _keep(old)
+
+    # 最后写入胜：切换设备、正常回听、跨集都按用户当前操作更新共享进度。
+    return _accept(accepted)
+
+
+def _accept(new: ProgressState) -> MergeDecision:
+    return MergeDecision(
+        True,
+        new.position_sec,
+        new.track_id,
+        new.client_updated_at,
+        new.device_id,
+        new.is_playing,
+    )
 
 
 def _keep(old: ProgressState) -> MergeDecision:
-    return MergeDecision(False, old.position_sec, old.track_id, old.client_updated_at)
+    return MergeDecision(
+        False,
+        old.position_sec,
+        old.track_id,
+        old.client_updated_at,
+        old.device_id,
+        old.is_playing,
+    )
+
+
+def resolve_episode_key(
+    *,
+    position_sec: float,
+    track_id: int | None,
+    tracks: list[Track],
+    chapters: list,
+) -> str:
+    """当前进度所属的「一集」标识。
+
+    与客户端口径一致：单音轨且有章节的书按章节切集，其余按音轨切集。
+    """
+    if len(tracks) == 1 and chapters:
+        found = chapters[0]
+        for chapter in chapters:
+            if chapter.start_sec <= position_sec + 0.01:
+                found = chapter
+            else:
+                break
+        chapter_id = getattr(found, "id", None)
+        if chapter_id is not None:
+            return f"chapter:{chapter_id}"
+        return f"chapter_idx:{getattr(found, 'idx', 0)}"
+    if track_id is not None:
+        return f"track:{track_id}"
+    return "book"
 
 
 def track_start_offsets(tracks: list[Track]) -> dict[int, float]:

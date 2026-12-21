@@ -152,7 +152,7 @@ Swagger UI GET /api/docs
    POST /books/{id}/play-token            → token（6h）
    GET  /books/{id}/tracks/{track}/stream?token=…   （Range 交给播放器）
    或按集离线：POST /chapters/{idx}/cache → GET /chapters/{idx}/audio?download=1
-6. PUT  /progress/{id}                    → 每 15–30s 或暂停/切章时上报（带 client_updated_at）
+6. PUT  /progress/{id}                    → 播放中每 60s 心跳上报（带 client_updated_at、playing）或暂停/切章时立即上报
 7. 其他：书签 /books/{id}/bookmarks；系列 GET /series
 ```
 
@@ -677,31 +677,41 @@ Android 端用 ExoPlayer 直接把该 URL 作为数据源即可；seek 由播放
 { "book_id": 1, "position_sec": 19011.796, "track_id": 1,
   "track_position_sec": 19011.796, "playback_rate": 1.0,
   "is_finished": false, "device_id": "android-abc123",
-  "client_updated_at": 1792848242, "updated_at": 1792848242 }
+  "client_updated_at": 1792848242, "updated_at": 1792848242,
+  "is_playing": true, "heartbeat_at": 1792848242 }
 ```
 
-从未播放过时返回 **200 + 零值**（`position_sec=0`、`updated_at=0`、`is_finished=false`），不是 404。
+同一账号同一本书只有一条共享进度；从未播放过时返回 **200 + 零值**
+（`position_sec=0`、`updated_at=0`、`is_finished=false`），不是 404。
+`is_playing` 是服务端按心跳租约计算的最终状态（`playing=true` 且 120s 内有心跳）。
 
 ### PUT /progress/{book_id}
 
 ```json
 { "track_id": 1, "position_sec": 19011.796, "playback_rate": 1.0,
   "device_id": "android-abc123", "client_updated_at": 1792848242,
-  "explicit_seek": false, "finished": false }
+  "explicit_seek": false, "finished": false, "playing": true }
 ```
 
 | 字段 | 说明 |
 |---|---|
 | `position_sec` | 必填，全书绝对秒；超过总时长 + 容差返回 400 |
-| `client_updated_at` | 必填，客户端发生播放的时间（Unix 秒），用于冲突合并 |
-| `explicit_seek` | 用户主动拖动/跳章时传 true（优先级更高） |
+| `client_updated_at` | 必填，客户端上报时间（Unix 秒）；同设备旧值幂等拒绝，跨设备不因时钟偏差拒绝 |
+| `explicit_seek` | 用户主动拖动/跳章时传 true（始终采纳） |
 | `finished` | 客户端判定已听完；服务端也会在接近结尾时自动置位 |
 | `track_id` | 可省略，服务端会按 `position_sec` 自动定位 |
+| `playing` | 播放中心跳为 true；暂停/退出传 false（缺省 false 兼容旧客户端） |
 
-`200` → `{ book_id, position_sec, track_id, accepted, is_finished, updated_at }`
+`200` → `{ book_id, position_sec, track_id, accepted, is_finished, updated_at, device_id, is_playing, heartbeat_at }`
 
-`accepted=false` 表示这次写入比服务端现有状态旧（例如离线设备补传），服务端保留新值，
-**客户端应以返回的 `position_sec` 覆盖本地**。这就是多端并发的收敛方式。
+合并规则（详见 ADR-0002）：
+
+- 同一账号同一本书共享 `progress` 表的一行；网页端和 App 都是“最后上报的当前位置”；
+- 播放中每 60s 心跳（`playing=true`），超时 120s 没有心跳视为在当前点暂停，位置保留；
+- 同设备时间戳不新于已存值直接拒绝（幂等）；
+- 不同设备重新上报不因时钟偏差或位置回退被拒；`explicit_seek=true` 始终采纳；
+- 另一台设备心跳仍有效时，其他设备的 `playing=false` 非显式上报不会覆盖当前进度，
+  返回 `accepted=false` 与权威位置，**客户端应以返回值覆盖本地**。
 
 ### DELETE /progress/{book_id}
 
@@ -721,14 +731,10 @@ Android 端用 ExoPlayer 直接把该 URL 作为数据源即可；seek 由播放
 权威进度仍然只有一条（`progress` 表）；这里只是额外的回溯点，用来在误拖进度、
 多设备互相覆盖之后找回之前听的位置。写入时机由服务端决定：
 
-- 每次 `PUT /progress` 被接受时检查，**位置差异达到阈值**才新增一条
-- 阈值 = `max(5 分钟, 全书总时长 × 3%)`，并封顶 30 分钟
-  - 30 分钟的书：5 分钟就算换了地方
-  - 10 小时的书：约 18 分钟
-- 差异小于阈值时只刷新最新那一条的位置与时间，不会产生大量无意义快照
-- 始终只保留最新 3 条，第 4 条写入时最旧的被淘汰
-- 与**任意**已有回溯点足够近时刷新那一条（不是只比较最新一条），
-  所以「误拖出去再撤销回来」不会在列表里留下两条几乎相同的位置
+- 按「集」合并：多音轨书按当前轨，单音轨多章节书按当前章节（与客户端「一集」口径一致）
+- 同一集内不同时间的进度只保留一条，刷新位置与时间，不会因心跳/暂停产生重复记录
+- 只有跨集（换到另一章/另一轨）才新增一条；再次回到同一集会合并回该集记录并移到最前
+- 始终只保留最新 7 条，超出淘汰最旧的一条
 - `DELETE /progress/{book_id}` 会连同该书的回溯点一起清空
 
 WebUI 在播放器右侧栏的「进度」页签展示，点一条即 `seekTo(position_sec)` 恢复
@@ -743,7 +749,8 @@ WebUI 在播放器右侧栏的「进度」页签展示，点一条即 `seekTo(po
                "cover_url": "/api/v1/books/1/cover?size=thumb",
                "position_sec": 19011.796, "total_duration_sec": 39269.87,
                "percent": 48.41, "updated_at": 1792848242,
-               "device_id": "web-gs7oqskm" } ] }
+               "device_id": "web-gs7oqskm",
+               "is_playing": true, "heartbeat_at": 1792848242 } ] }
 ```
 
 按 `updated_at` 倒序，只包含可见书库，`is_finished` 的书不出现。

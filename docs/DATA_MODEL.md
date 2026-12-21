@@ -172,12 +172,14 @@ PK `(library_id, user_id)`。**约定：某书库无任何行 = 全员可见**�
 | playback_rate | REAL | NOT NULL DEFAULT 1.0 | 0.5–3.0 |
 | is_finished | INTEGER | NOT NULL DEFAULT 0 | 由 position ≥ total-30s 自动置位 |
 | device_id | TEXT | | 最后上报设备 |
-| client_updated_at | INTEGER | | 客户端时间，用于 LWW |
+| client_updated_at | INTEGER | | 客户端时间，用于同设备幂等 |
+| is_playing | INTEGER | NOT NULL DEFAULT 0 | 客户端上报的播放状态 |
+| heartbeat_at | INTEGER | NOT NULL DEFAULT 0 | 最近一次心跳/上报的服务端时间；120s 租约过期按暂停处理 |
 | updated_at | INTEGER | NOT NULL | 服务端接收时间 |
 
 PK `(user_id, book_id)`。索引：`idx_progress_updated (user_id, updated_at)`（「继续收听」列表；升序索引反向扫描即可满足 `ORDER BY updated_at DESC`，且 SQLite 能反射比较，便于 Alembic 校验）。
 
-**合并规则**见 `ARCHITECTURE.md` §3.3：`client_updated_at` 旧者丢弃；同轨回退超过 30s 且非 `explicit_seek` 时保留较后位置。
+**合并规则**见 `ARCHITECTURE.md` §3.3 与 ADR-0002：同设备旧时间戳幂等拒绝；不同设备最后写入胜（不因时钟偏差或回退拒绝）；活跃播放设备的心跳租约可阻止其它设备的暂停上报覆盖；显式跳转始终采纳。
 
 ### 2.9 bookmarks
 
@@ -235,12 +237,13 @@ refresh_tokens：`id` INTEGER PK，`user_id` FK，`device_id` TEXT，`token_hash
 | position_sec | REAL | NOT NULL | 全书绝对秒数 |
 | track_id | INTEGER | FK tracks, ON DELETE SET NULL | |
 | device_id | TEXT | | 记录时的设备 |
+| episode_key | TEXT | NOT NULL DEFAULT '' | 当前集标识（`track:<id>` 或 `chapter:<id>`） |
 | created_at | INTEGER | NOT NULL | |
 
 索引 `idx_progress_history_user_book (user_id, book_id, created_at)`。
 
-每本最多 7 条：`PUT /progress` 被接受时，若与**任意**已有回溯点的距离 ≥ `max(5 分钟, 总时长 3%)`
-（封顶 30 分钟）则新增并淘汰最旧；否则刷新最近的那条（避免「误拖后撤销」留下两条几乎相同的记录）。
+每本最多 7 条：`PUT /progress` 被接受时按集合并，同一集只保留一条（刷新位置与时间），
+只有跨集才新增并淘汰最旧；单音轨多章节书按章节切集，其余按音轨切集。
 
 ### 2.15 listening_daily（每日收听）
 

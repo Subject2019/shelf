@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Float, ForeignKey, Index, Integer, Text
+from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, now_ts
@@ -37,6 +37,13 @@ class Progress(Base):
     )
     device_id: Mapped[str | None] = mapped_column(Text)
     client_updated_at: Mapped[int | None] = mapped_column(Integer)
+    # 播放心跳：客户端播放中每分钟上报 playing=true，超过租约视为已暂停。
+    is_playing: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
+    heartbeat_at: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     updated_at: Mapped[int] = mapped_column(Integer, nullable=False, default=now_ts)
 
 
@@ -83,4 +90,8 @@ class ProgressHistory(Base):
         ForeignKey("tracks.id", ondelete="SET NULL")
     )
     device_id: Mapped[str | None] = mapped_column(Text)
+    # 同一集（当前轨；单轨多章节书为当前章）只保留一条，跨集才新增。
+    episode_key: Mapped[str] = mapped_column(
+        Text, nullable=False, default="", server_default=""
+    )
     created_at: Mapped[int] = mapped_column(Integer, nullable=False, default=now_ts)

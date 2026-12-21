@@ -1,4 +1,4 @@
-"""进度 DTO，对应 docs/API.md §5。"""
+"""进度 DTO，对应 docs/API.md §6。"""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ class ProgressPut(BaseModel):
     client_updated_at: int = Field(ge=0)
     explicit_seek: bool = False
     finished: bool = False
+    # 播放中心跳为 true；暂停/退出时上报 false。缺省 false 兼容旧客户端。
+    playing: bool = False
 
 
 class ProgressOut(BaseModel):
@@ -25,6 +27,8 @@ class ProgressOut(BaseModel):
     device_id: str | None
     client_updated_at: int
     updated_at: int
+    is_playing: bool = False
+    heartbeat_at: int = 0
 
 
 class ProgressPutOut(BaseModel):
@@ -34,6 +38,9 @@ class ProgressPutOut(BaseModel):
     accepted: bool
     is_finished: bool
     updated_at: int
+    device_id: str | None = None
+    is_playing: bool = False
+    heartbeat_at: int = 0
 
 
 class RecentProgressItem(BaseModel):
@@ -47,6 +54,8 @@ class RecentProgressItem(BaseModel):
     updated_at: int
     # 最后写入这条进度的设备，客户端据此判断「是不是我自己写的」
     device_id: str | None = None
+    is_playing: bool = False
+    heartbeat_at: int = 0
 
 
 class RecentProgressList(BaseModel):

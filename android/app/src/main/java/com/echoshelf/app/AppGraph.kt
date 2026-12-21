@@ -219,16 +219,13 @@ class AppGraph(context: Context) {
         Prefs.lastPlayedJson = item?.let { runCatching { json.encodeToString(it) }.getOrNull() }
     }
 
-    /** 从服务端拉取最近一次播放记录，并与本机缓存按更新时间合并，供播放页显示「继续播放」。 */
+    /** 从服务端拉取最近一次播放记录；服务端可用时以服务端共享进度为准。 */
     suspend fun refreshLastPlayed() {
         val result = runCatching { call { it.recentProgress(limit = 1) }.items.firstOrNull() }
         result.onSuccess { remote ->
             val local = _lastPlayed.value
-            val merged = when {
-                remote == null -> null
-                local != null && local.updatedAt > remote.updatedAt -> local
-                else -> remote
-            }
+            // 同一账号同一本书共享服务端进度；接口成功返回空表示当前没有未听完的书。
+            val merged = remote
             _lastPlayed.value = merged
             if (merged != local) persistLastPlayed(merged)
         }
@@ -393,6 +390,7 @@ class AppGraph(context: Context) {
         finished: Boolean = false,
         explicitSeek: Boolean = false,
         trackId: Int? = null,
+        playing: Boolean = false,
     ): ProgressResult = call { api ->
         api.putProgress(
             bookId,
@@ -403,6 +401,7 @@ class AppGraph(context: Context) {
                 clientUpdatedAt = nextProgressTimestamp(),
                 explicitSeek = explicitSeek,
                 finished = finished,
+                playing = playing,
                 trackId = trackId,
             ),
         )
