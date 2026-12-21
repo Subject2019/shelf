@@ -1,7 +1,10 @@
 package com.echoshelf.app.player
 
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -10,6 +13,7 @@ import androidx.media3.session.MediaSessionService
 import com.echoshelf.app.ShelfApp
 
 /** 后台播放：MediaSessionService + ExoPlayer，系统媒体通知由 media3 托管。 */
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var player: ExoPlayer? = null
     private var session: MediaSession? = null
@@ -33,7 +37,16 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player = exoPlayer
-        session = MediaSession.Builder(this, exoPlayer).build()
+        // 状态栏/锁屏封面由 MediaSession 用 BitmapLoader 按 artworkUri 拉取；
+        // 后端封面接口需要 Bearer 鉴权，media3 默认的 DataSourceBitmapLoader 不带鉴权头会 401，
+        // 这里改用与音频流相同的带鉴权 DataSource（本地 file:// 封面走 DefaultDataSource 的 file 分支）。
+        val bitmapLoader = DataSourceBitmapLoader(
+            DataSourceBitmapLoader.DEFAULT_EXECUTOR_SERVICE.get(),
+            dataSourceFactory,
+        )
+        session = MediaSession.Builder(this, exoPlayer)
+            .setBitmapLoader(bitmapLoader)
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
